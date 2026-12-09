@@ -46,7 +46,7 @@
               <Setter TargetName="Thumb" Property="MinWidth" Value="12" /><Setter TargetName="Thumb" Property="MinHeight" Value="4" />
               <Setter TargetName="Thumb" Property="Margin" Value="2,3" />
             </Trigger>
-            <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4" /></Trigger>
+            <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="{DynamicResource Dps.DisabledOpacity}" /></Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
       </Setter.Value>
@@ -70,7 +70,7 @@
             <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
             <Border Background="{DynamicResource Dps.Header}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="0,0,0,1">
               <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" Focusable="False">
-                <TabPanel IsItemsHost="True" KeyboardNavigation.TabIndex="1" Margin="0,0,0,1" />
+                <TabPanel IsItemsHost="True" KeyboardNavigation.TabIndex="1" Margin="{DynamicResource Dps.TabStripMargin}" />
               </ScrollViewer>
             </Border>
             <Border Grid.Row="1" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1,0,1,1">
@@ -83,12 +83,13 @@
   </Style>
   <Style x:Key="Dps.TabItem" TargetType="TabItem">
     <Setter Property="Foreground" Value="{DynamicResource Dps.Muted}" />
-    <Setter Property="Padding" Value="4,2" />
+    <Setter Property="Padding" Value="{DynamicResource Dps.TabPadding}" />
+    <Setter Property="Height" Value="{DynamicResource Dps.DocumentTabHeight}" />
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="TabItem">
-          <Border x:Name="Tab" Background="Transparent" BorderBrush="Transparent" BorderThickness="1,2,1,0" Padding="{TemplateBinding Padding}">
-            <ContentPresenter ContentSource="Header" RecognizesAccessKey="True" />
+          <Border x:Name="Tab" Background="Transparent" BorderBrush="Transparent" BorderThickness="0,2,0,0" Padding="{TemplateBinding Padding}">
+            <ContentPresenter x:Name="HeaderPresenter" ContentSource="Header" RecognizesAccessKey="True" VerticalAlignment="Center" />
           </Border>
           <ControlTemplate.Triggers>
             <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Tab" Property="Background" Value="{DynamicResource Dps.Hover}" /></Trigger>
@@ -101,8 +102,11 @@
               <MultiDataTrigger.Conditions>
                 <Condition Binding="{Binding IsSelected, RelativeSource={RelativeSource Self}}" Value="True" />
                 <Condition Binding="{Binding Tag.IsActive, RelativeSource={RelativeSource Self}}" Value="True" />
+                <Condition Binding="{Binding IsKeyboardFocusWithin, RelativeSource={RelativeSource AncestorType=TabControl}}" Value="True" />
+                <Condition Binding="{Binding IsActive, RelativeSource={RelativeSource AncestorType=Window}}" Value="True" />
               </MultiDataTrigger.Conditions>
               <Setter Property="Foreground" Value="{DynamicResource Dps.ActiveTabForeground}" />
+              <Setter TargetName="HeaderPresenter" Property="TextElement.FontWeight" Value="{DynamicResource Dps.TabSelectedWeight}" />
               <Setter TargetName="Tab" Property="Background" Value="{DynamicResource Dps.ActiveTabBackground}" />
               <Setter TargetName="Tab" Property="BorderBrush" Value="{DynamicResource Dps.ActiveTabBorder}" />
             </MultiDataTrigger>
@@ -119,12 +123,13 @@
         <ControlTemplate TargetType="TabControl">
           <Grid KeyboardNavigation.TabNavigation="Local">
             <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-            <Border x:Name="ToolCaptionFrame" Background="{DynamicResource Dps.Header}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1">
+            <Border x:Name="ToolCaptionFrame" Height="{DynamicResource Dps.ToolCaptionHeight}" Background="{DynamicResource Dps.Header}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1">
               <ContentPresenter x:Name="ToolCaption" Content="{DynamicResource Dps.ToolPaneHeader}" />
             </Border>
             <Border Grid.Row="1" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1,0,1,1">
               <ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent" Margin="1" />
             </Border>
+            <Border x:Name="ToolFocusMarker" Width="2" HorizontalAlignment="Left" Background="{DynamicResource Dps.Accent}" Visibility="Collapsed" IsHitTestVisible="False" />
             <Border x:Name="BottomTabs" Grid.Row="2" Background="{DynamicResource Dps.Header}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1,0,1,1">
               <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" Focusable="False">
                 <TabPanel IsItemsHost="True" KeyboardNavigation.TabIndex="1" />
@@ -134,22 +139,29 @@
           <ControlTemplate.Triggers>
             <DataTrigger Binding="{Binding Items.Count, RelativeSource={RelativeSource Self}}" Value="1"><Setter TargetName="BottomTabs" Property="Visibility" Value="Collapsed" /></DataTrigger>
             <Trigger Property="HasItems" Value="False"><Setter TargetName="BottomTabs" Property="Visibility" Value="Collapsed" /></Trigger>
-            <DataTrigger Binding="{Binding SelectedItem.Tag.IsActive, RelativeSource={RelativeSource Self}}" Value="True">
-              <Setter TargetName="ToolCaptionFrame" Property="Background" Value="{DynamicResource Dps.ActiveTabBackground}" />
-              <Setter TargetName="ToolCaptionFrame" Property="BorderBrush" Value="{DynamicResource Dps.ActiveTabBorder}" />
-            </DataTrigger>
+            <MultiDataTrigger>
+              <MultiDataTrigger.Conditions>
+                <Condition Binding="{Binding SelectedItem.Tag.IsActive, RelativeSource={RelativeSource Self}}" Value="True" />
+                <Condition Binding="{Binding IsKeyboardFocusWithin, RelativeSource={RelativeSource Self}}" Value="True" />
+                <Condition Binding="{Binding IsActive, RelativeSource={RelativeSource AncestorType=Window}}" Value="True" />
+              </MultiDataTrigger.Conditions>
+              <Setter TargetName="ToolCaptionFrame" Property="Background" Value="{DynamicResource Dps.ActiveCaptionBackground}" />
+              <Setter TargetName="ToolFocusMarker" Property="Visibility" Value="Visible" />
+              <Setter TargetName="ToolCaptionFrame" Property="BorderBrush" Value="{DynamicResource Dps.Border}" />
+            </MultiDataTrigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
       </Setter.Value>
     </Setter>
   </Style>
   <Style x:Key="Dps.ToolTabItem" TargetType="TabItem" BasedOn="{StaticResource Dps.TabItem}">
-    <Setter Property="Padding" Value="2,0" />
+    <Setter Property="Padding" Value="{DynamicResource Dps.ToolTabPadding}" />
+    <Setter Property="Height" Value="{DynamicResource Dps.ToolTabHeight}" />
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="TabItem">
           <Border x:Name="Tab" Background="Transparent" BorderBrush="Transparent" BorderThickness="0,0,0,2" Padding="{TemplateBinding Padding}">
-            <ContentPresenter ContentSource="Header" RecognizesAccessKey="True" />
+            <ContentPresenter x:Name="HeaderPresenter" ContentSource="Header" RecognizesAccessKey="True" VerticalAlignment="Center" />
           </Border>
           <ControlTemplate.Triggers>
             <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Tab" Property="Background" Value="{DynamicResource Dps.Hover}" /></Trigger>
@@ -162,8 +174,11 @@
               <MultiDataTrigger.Conditions>
                 <Condition Binding="{Binding IsSelected, RelativeSource={RelativeSource Self}}" Value="True" />
                 <Condition Binding="{Binding Tag.IsActive, RelativeSource={RelativeSource Self}}" Value="True" />
+                <Condition Binding="{Binding IsKeyboardFocusWithin, RelativeSource={RelativeSource AncestorType=TabControl}}" Value="True" />
+                <Condition Binding="{Binding IsActive, RelativeSource={RelativeSource AncestorType=Window}}" Value="True" />
               </MultiDataTrigger.Conditions>
               <Setter Property="Foreground" Value="{DynamicResource Dps.ActiveTabForeground}" />
+              <Setter TargetName="HeaderPresenter" Property="TextElement.FontWeight" Value="{DynamicResource Dps.TabSelectedWeight}" />
               <Setter TargetName="Tab" Property="Background" Value="{DynamicResource Dps.ActiveTabBackground}" />
               <Setter TargetName="Tab" Property="BorderBrush" Value="{DynamicResource Dps.ActiveTabBorder}" />
             </MultiDataTrigger>
@@ -267,7 +282,7 @@
               <Setter Property="Foreground" Value="{DynamicResource Dps.Foreground}" />
             </Trigger>
             <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="HeaderBorder" Property="BorderBrush" Value="{DynamicResource Dps.Accent}" /></Trigger>
-            <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4" /></Trigger>
+            <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="{DynamicResource Dps.DisabledOpacity}" /></Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
       </Setter.Value>
@@ -282,8 +297,44 @@
     <Setter Property="Foreground" Value="{DynamicResource Dps.Foreground}" />
     <Setter Property="BorderThickness" Value="0" /><Setter Property="Padding" Value="8" />
   </Style>
+  <!-- 只替换叶命令：有子菜单的 Header 角色保留 WPF 原生弹层及键盘导航。 -->
+  <ControlTemplate x:Key="Dps.MenuLeafTemplate" TargetType="MenuItem">
+    <Border x:Name="Row" Background="Transparent" Padding="{TemplateBinding Padding}" CornerRadius="4">
+      <Grid>
+        <Grid.ColumnDefinitions><ColumnDefinition Width="20" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+        <ContentPresenter x:Name="Icon" ContentSource="Icon" Width="14" Height="14" VerticalAlignment="Center" />
+        <Path x:Name="Check" Data="M2,7 L5,10 L12,3" Width="12" Height="12" Stroke="{DynamicResource Dps.Accent}" StrokeThickness="1.5" Visibility="Collapsed" VerticalAlignment="Center" />
+        <ContentPresenter Grid.Column="1" ContentSource="Header" RecognizesAccessKey="True" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="2" Text="{TemplateBinding InputGestureText}" Foreground="{DynamicResource Dps.Muted}" Margin="12,0,0,0" VerticalAlignment="Center" />
+      </Grid>
+    </Border>
+    <ControlTemplate.Triggers>
+      <Trigger Property="IsChecked" Value="True"><Setter TargetName="Check" Property="Visibility" Value="Visible" /><Setter TargetName="Icon" Property="Visibility" Value="Collapsed" /></Trigger>
+      <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="Row" Property="Background" Value="{DynamicResource Dps.Hover}" /></Trigger>
+      <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Row" Property="Opacity" Value="{DynamicResource Dps.DisabledOpacity}" /></Trigger>
+    </ControlTemplate.Triggers>
+  </ControlTemplate>
+  <Style x:Key="Dps.MenuItem" TargetType="MenuItem">
+    <Setter Property="Height" Value="{DynamicResource Dps.MenuRowHeight}" />
+    <Setter Property="Padding" Value="8,0" />
+    <Style.Triggers>
+      <Trigger Property="Role" Value="TopLevelItem"><Setter Property="Template" Value="{StaticResource Dps.MenuLeafTemplate}" /></Trigger>
+      <Trigger Property="Role" Value="SubmenuItem"><Setter Property="Template" Value="{StaticResource Dps.MenuLeafTemplate}" /></Trigger>
+    </Style.Triggers>
+  </Style>
   <Style x:Key="Dps.Menu" TargetType="ContextMenu">
-    <Setter Property="Background" Value="{DynamicResource Dps.Surface}" />
+    <Style.Resources><Style TargetType="MenuItem" BasedOn="{StaticResource Dps.MenuItem}" /></Style.Resources>
+    <Setter Property="FontFamily" Value="{DynamicResource Dps.FontFamily}" />
+    <Setter Property="FontSize" Value="{DynamicResource Dps.FontSize}" />
+    <Setter Property="Padding" Value="4" />
+    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ContextMenu">
+      <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="6" Padding="{TemplateBinding Padding}">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" CanContentScroll="True">
+          <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle" />
+        </ScrollViewer>
+      </Border>
+    </ControlTemplate></Setter.Value></Setter>
+    <Setter Property="Background" Value="{DynamicResource Dps.Header}" />
     <Setter Property="Foreground" Value="{DynamicResource Dps.Foreground}" />
     <Setter Property="BorderBrush" Value="{DynamicResource Dps.Border}" />
   </Style>

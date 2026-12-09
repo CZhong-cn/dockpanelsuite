@@ -43,7 +43,7 @@ namespace DockPanelSuite.Wpf.Tests
             var dark = DockThemeResources.Create(DockTheme.Dark);
             StringAssert.EndsWith($"/{theme}.xaml", palette.Source.OriginalString);
             CollectionAssert.AreEquivalent(dark.Keys, palette.Keys);
-            Assert.AreEqual(23, palette.Count);
+            Assert.AreEqual(24, palette.Count);
             foreach (var key in palette.Keys)
             {
                 Assert.IsInstanceOf<SolidColorBrush>(palette[key]);
@@ -71,7 +71,7 @@ namespace DockPanelSuite.Wpf.Tests
                 Assert.AreSame(_output, _workspace.OpenAutoHideItem);
                 Assert.AreEqual(DockState.AutoHide, _solution.State);
                 Assert.AreEqual(ColorOf(palette["Dps.Surface"]), ColorOf(floating.Background));
-                Assert.AreEqual(ColorOf(palette["Dps.ActiveTabForeground"]), ColorOf(Part<Path>(caption, "PinGlyph").Stroke));
+                Assert.AreEqual(ColorOf(palette["Dps.Muted"]), ColorOf(Part<Path>(caption, "PinGlyph").Stroke));
                 Assert.AreEqual(new Thickness(11), Part<TextBlock>(caption, "Title").Margin);
                 var grid = ((Grid)_workspace.Content).Children.OfType<Grid>().Single();
                 var bounds = _workspace.GroupBounds(_document);
@@ -183,10 +183,154 @@ namespace DockPanelSuite.Wpf.Tests
             _workspace.Theme = DockTheme.Dark; Pump();
             Assert.AreSame(caption, Caption(DockState.AutoHide));
             Assert.AreNotEqual(before, ((SolidColorBrush)glyph.Stroke).Color);
-            Assert.AreEqual(((SolidColorBrush)_workspace.FindResource("Dps.ActiveTabForeground")).Color, ((SolidColorBrush)glyph.Stroke).Color);
+            Assert.AreEqual(((SolidColorBrush)_workspace.FindResource("Dps.Muted")).Color, ((SolidColorBrush)glyph.Stroke).Color);
             Assert.AreEqual(new Thickness(11), Part<TextBlock>(caption, "Title").Margin);
             _workspace.Theme = DockTheme.Light; Pump();
             Assert.AreEqual(before, ((SolidColorBrush)glyph.Stroke).Color);
+        }
+
+
+        [Test]
+        public void CompactThemeMeasuresFocusAndLiveSwitchingAgainstPenpot()
+        {
+            _document.Title = "流程编辑 · 检测工程"; _solution.Title = "资源管理器"; _output.Title = "工具箱";
+            foreach (var item in new[] { _document, _solution, _output })
+            {
+                var text = (TextBox)item.Content;
+                text.AcceptsReturn = true; text.IsReadOnly = true;
+                text.Text = item == _document ? "WpfUI · Compact Dark Green\n\n文档标签 28 DIP\n工具标题 26 DIP\n工具组标签 24 DIP\n\n这里是控件外观验证内容。" : "项目资源\n\n流程 1\n流程 2\n设备管理器\n数据库";
+                text.SetResourceReference(FrameworkElement.StyleProperty, "Dps.TextBox");
+            }
+            _workspace.Theme = DockTheme.GreenDark; _host.Activate(); _workspace.Activate(_document); Pump();
+            var document = (TabItem)Tabs(DockState.Document).SelectedItem;
+            var tools = Tabs(DockState.Right);
+            var caption = Caption(DockState.Right);
+            var captionFrame = (Border)tools.Template.FindName("ToolCaptionFrame", tools);
+            var tabFrame = (Border)document.Template.FindName("Tab", document);
+            Assert.AreEqual(28, document.ActualHeight);
+            Assert.AreEqual(26, captionFrame.ActualHeight);
+            Assert.AreEqual(24, ((TabItem)tools.SelectedItem).ActualHeight);
+            Assert.AreEqual(24, Part<Button>((DockItemHeader)document.Header, "Close").ActualWidth);
+            Assert.AreEqual(24, Part<Button>(caption, "Pin").ActualHeight);
+            Assert.AreEqual(13, Part<TextBlock>(caption, "Title").FontSize);
+            Assert.AreEqual(Colors.White, ColorOf(document.Foreground));
+            Assert.AreEqual(Color.FromRgb(0x12, 0xC7, 0x85), ColorOf(tabFrame.BorderBrush));
+            CaptureCompact("document-focused");
+
+            Keyboard.Focus((TextBox)_solution.Content); Pump();
+            Assert.AreEqual(Color.FromRgb(0x80, 0x80, 0x80), ColorOf(tabFrame.BorderBrush));
+            Assert.AreEqual(Color.FromRgb(0x1F, 0x1F, 0x1F), ColorOf(tabFrame.Background));
+            Assert.AreEqual(Color.FromRgb(0x18, 0x3E, 0x30), ColorOf(captionFrame.Background));
+            Assert.AreEqual(Visibility.Visible, ((Border)tools.Template.FindName("ToolFocusMarker", tools)).Visibility);
+            CaptureCompact("tool-focused");
+
+            _workspace.Float(_document); Pump();
+            var floating = _host.OwnedWindows.Cast<Window>().Single();
+            var content = _document.Content;
+            _workspace.Resources["Dps.DocumentTabHeight"] = 36d;
+            _workspace.Theme = DockTheme.Dark; Pump();
+            Assert.IsTrue(double.IsNaN((double)_workspace.FindResource("Dps.ToolCaptionHeight")));
+            Assert.AreEqual(36d, _workspace.FindResource("Dps.DocumentTabHeight"));
+            Assert.AreSame(floating, _host.OwnedWindows.Cast<Window>().Single());
+            Assert.AreSame(content, _document.Content);
+            _workspace.Resources.Remove("Dps.DocumentTabHeight");
+            _workspace.Theme = DockTheme.GreenDark; Pump();
+            Assert.AreEqual(28d, _workspace.FindResource("Dps.DocumentTabHeight"));
+            Assert.AreEqual(26, Find<DockItemHeader>(floating).Single().ActualHeight);
+            _workspace.Activate(_document); Pump();
+            var floatingHeader = Find<DockItemHeader>(floating).Single();
+            Assert.AreEqual(Visibility.Visible, ((Border)floatingHeader.Template.FindName("FloatingFocusMarker", floatingHeader)).Visibility);
+            Assert.AreEqual(double.PositiveInfinity, Part<TextBlock>(floatingHeader, "Title").MaxWidth);
+            _workspace.Pin(_document); _workspace.Activate(_document); Pump();
+            var grid = ((Grid)_workspace.Content).Children.OfType<Grid>().Single();
+            var bounds = _workspace.GroupBounds(_document);
+            var target = DockGuideGeometry.Create(grid.ActualWidth, grid.ActualHeight, bounds.X, bounds.Y, bounds.Width, bounds.Height, _workspace.GuideMetrics)
+                .Single(tile => !tile.IsOuter && tile.State == DockState.Right);
+            _workspace.UpdateDockDrag(_solution, new Point(target.X + target.Size / 2, target.Y + target.Size / 2)); Pump();
+            CaptureCompact("docking-preview");
+            _workspace.ClearDropPreview();
+        }
+
+        [Test]
+        public void FocusOutsideWorkspacePreservesSelectionWithAnInactiveMarker()
+        {
+            _host.Content = null;
+            var outside = new TextBox { Text = "Workspace外的控件", Height = 24 };
+            var frame = new System.Windows.Controls.DockPanel();
+            System.Windows.Controls.DockPanel.SetDock(outside, System.Windows.Controls.Dock.Top);
+            frame.Children.Add(outside); frame.Children.Add(_workspace); _host.Content = frame;
+            _workspace.Theme = DockTheme.GreenDark; _host.Activate(); _workspace.Activate(_document); Pump();
+            var document = (TabItem)Tabs(DockState.Document).SelectedItem;
+            var border = (Border)document.Template.FindName("Tab", document);
+            Assert.AreEqual(Color.FromRgb(0x12, 0xC7, 0x85), ColorOf(border.BorderBrush));
+            Keyboard.Focus(outside); Pump();
+            Assert.IsTrue(document.IsSelected); Assert.IsTrue(_document.IsActive);
+            Assert.AreEqual(Color.FromRgb(0x80, 0x80, 0x80), ColorOf(border.BorderBrush));
+            _host.Content = null; frame.Children.Clear(); _host.Content = _workspace; Pump();
+        }
+
+
+        [Test]
+        public void CompactRailsAndMenusPreserveSizingChecksAndSubmenus()
+        {
+            _workspace.Theme = DockTheme.GreenDark; Pump();
+            var textButton = new Button { Content = "保存当前布局" };
+            textButton.Resources.MergedDictionaries.Add(_workspace.Resources);
+            textButton.SetResourceReference(FrameworkElement.StyleProperty, "Dps.IconButton");
+            textButton.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            Assert.Greater(textButton.DesiredSize.Width, 24, "文字按钮必须按内容伸展。");
+            Assert.AreEqual(24, textButton.DesiredSize.Height);
+
+            _workspace.AutoHideGroup(_solution); Pump();
+            var surface = (Grid)_workspace.Content;
+            Assert.AreEqual(32, surface.ColumnDefinitions[2].ActualWidth, .01, "外边条须包括按钮及组边距。");
+            _workspace.OpenAutoHide(_solution); Pump();
+            var railButton = Find<Button>(_workspace).Single(button => ReferenceEquals(button.Tag, _solution));
+            Assert.AreEqual(Color.FromRgb(0x12, 0xC7, 0x85), ColorOf(railButton.Foreground));
+            CaptureCompact("auto-hide-expanded");
+            _workspace.DismissAutoHide(); Pump();
+            Assert.AreEqual(Color.FromRgb(0xA4, 0xA4, 0xA4), ColorOf(railButton.Foreground));
+
+            var header = (DockItemHeader)((TabItem)Tabs(DockState.Document).SelectedItem).Header;
+            var menu = header.ContextMenu;
+            var check = new MenuItem { Header = "Checked theme", IsCheckable = true, IsChecked = true, InputGestureText = "Ctrl+K" };
+            var child = new MenuItem { Header = "Child command" };
+            var parent = new MenuItem { Header = "Submenu" }; parent.Items.Add(child);
+            menu.Items.Add(check); menu.Items.Add(parent);
+            try
+            {
+                menu.PlacementTarget = header; menu.IsOpen = true; Pump();
+                Assert.AreEqual(28, check.ActualHeight);
+                Assert.AreEqual(Visibility.Visible, ((Path)check.Template.FindName("Check", check)).Visibility);
+                Assert.AreEqual("Ctrl+K", Find<TextBlock>(check).Single(text => text.Text == "Ctrl+K").Text);
+                parent.IsSubmenuOpen = true; Pump();
+                Assert.IsTrue(child.IsVisible, "有子菜单时必须保留原生弹层。");
+                parent.IsSubmenuOpen = false;
+                ((IInvokeProvider)new MenuItemAutomationPeer(check)).Invoke(); Pump();
+                Assert.IsFalse(check.IsChecked);
+                for (int index = 0; index < 100; index++) menu.Items.Add(new MenuItem { Header = "Long menu " + index });
+                menu.IsOpen = true; Pump();
+                var scroll = Find<ScrollViewer>(menu).First();
+                Assert.Greater(scroll.ScrollableHeight, 0, "超屏菜单必须可滚动访问末项。");
+                scroll.ScrollToEnd(); Pump();
+                Assert.Greater(scroll.VerticalOffset, 0);
+            }
+            finally { menu.IsOpen = false; }
+        }
+
+        // 渲染实际控件树；这是可复核的样式预览，不替代真实鼠标拖拽/DPI验收。
+        private void CaptureCompact(string name)
+        {
+            var directory = System.IO.Path.Combine(TestContext.CurrentContext.WorkDirectory, "artifacts", "compact-theme");
+            System.IO.Directory.CreateDirectory(directory);
+            _workspace.UpdateLayout();
+            var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap((int)_workspace.ActualWidth, (int)_workspace.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+            bitmap.Render(_workspace);
+            var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
+            encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
+            var file = System.IO.Path.Combine(directory, name + ".png");
+            using (var output = System.IO.File.Create(file)) encoder.Save(output);
+            TestContext.AddTestAttachment(file);
         }
 
         private static Color ColorOf(object brush) => ((SolidColorBrush)brush).Color;

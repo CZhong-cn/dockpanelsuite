@@ -14,8 +14,8 @@ WinForms core and all themes continue to retain the existing targets. WPF uses
 | Floating | Owned native WPF windows; drag their custom title to move or dock, double-click a title to float or redock |
 | Tool groups | Shared top caption, bottom tabs, group pin/unpin and single-tab close |
 | Auto-hide | Four edge rails, grouped click-to-open flyouts, click-outside or Escape dismissal |
-| Themes | Live light/dark palettes, themed docking chrome, opt-in content styles |
-| Active pane | Focused document tabs and tool captions use a distinct highlight; other groups retain a muted selected tab |
+| Themes | Live Light / Dark / GreenDark palettes and metrics, themed docking chrome, opt-in content styles |
+| Active pane | Selection persists independently of focus; the focused pane has a distinct marker |
 | Keyboard | Ctrl+Tab / Ctrl+Shift+Tab cycles visible documents; Ctrl+F4 closes the active item; Ctrl+W is opt-in via `IsCtrlWEnabled` |
 | Application integration | `ActiveItemChanged`, cancelable `ItemClosing`, content preserved while moving |
 | Persistence | Version 5 XML also stores outer region order; split trees, ratios, tab order/selections, pane state, floating bounds and active item are retained; versions 1–4 remain readable |
@@ -241,7 +241,8 @@ Theme resources are split by purpose:
 | --- | --- |
 | `Dark.xaml` | Dark palette, including docking-guide colors |
 | `Light.xaml` | Light palette with the same resource keys |
-| `GreenDark.xaml` | MasterGo-inspired neutral charcoal palette with emerald accents |
+| `GreenDark.xaml` | Penpot Compact Dark Green palette with 24 root brush keys |
+| `GreenDark.Metrics.xaml` | GreenDark compact fonts, heights, padding and rail spacing generated from the project tokens |
 | `Headers.xaml` | `Dps.DockItemHeader` template, title spacing/width, pin geometry and button order |
 | `Metrics.xaml` | Fonts, pane/window minimums, splitter thickness/hit margins, preview inset, initial tool sizes and guide layout parameters |
 | `Chrome.xaml` | Workspace, buttons, rails, flyouts, floating frames/windows and drop-preview styles |
@@ -249,30 +250,53 @@ Theme resources are split by purpose:
 | `Controls.xaml` | Shared document/tool tab templates, splitters, menus, trees and scrollbars |
 
 All three palette dictionaries merge `Controls.xaml`, which merges the shared metric,
-chrome, header and guide dictionaries.
+chrome, header and guide dictionaries. GreenDark then merges
+`GreenDark.Metrics.xaml` to override the common defaults with compact sizes.
 `DockThemeResources.Create` loads the requested palette; `Workspace.Theme`
-continues to switch colors live in docked panes, open flyouts, floating windows
-and menus. Floating windows and menus share workspace resources, so application
-overrides in `DockWorkspace.Resources` take precedence
-and survive theme switching.
+refreshes colors and metrics live in docked panes, open flyouts, floating windows
+and menus. Switching back to Light or Dark restores their shared metric defaults.
+Floating windows and menus share workspace resources; values explicitly placed in
+`DockWorkspace.Resources` take precedence and survive theme switching.
 
-The **GreenDark** palette follows the shared color tokens in the supplied MasterGo
-[channel-split design](https://mastergo.com/goto/X8lltNym?page_id=429:22199&layer_id=429:39626&file=193180413336859)
-and [image-processing design](https://mastergo.com/goto/X8lu8z2l?page_id=429:22199&layer_id=575:34515&file=193180413336859):
+The **GreenDark** palette follows the Penpot **Vitoo · Compact Dark Green** theme.
+Its machine-readable source is `Design/CompactDarkGreen/theme.tokens.json` in the
+VitooVisionV2 parent repository; `penpot.manifest.json` in the same directory records
+the design file, pages and component IDs.
 
 | Role | Color / source token |
 | --- | --- |
-| Workspace and headers | `#262626`, white/15 |
-| Pane surface | `#1F1F1F`, white/12 |
-| Hover | `#333333`, white/20 |
-| Border | `#4F4F4F`, white/35 |
-| Main / secondary text | `#FFFFFF` / `#A4A4A4`, white/100 / white/60 |
-| Accent and success | `#12C785`, green/100 |
-| Selection and docking preview | `rgba(18,199,133,0.3)`, encoded as WPF ARGB `#4D12C785` |
+| Workspace | `#1A1A1A`, canvas |
+| Pane surface / tool caption | `#1F1F1F` / `#262626`, surface / header |
+| Hover / border | `#333333` / `#4F4F4F`, hover / border |
+| Main / secondary text | `#FFFFFF` / `#A4A4A4`, text / muted |
+| Focus / selected-inactive marker | `#12C785` / `#808080`, accent / faint |
+| Focused tool caption | `#183E30`, selected |
+| Success and guide glyph | `#5DDEAB`, successText |
+| Docking preview | `#12C785` at 0.12 opacity |
 
-Guide colors adapt the same tokens to the docking targets. Shared templates,
-fonts and sizing continue to come from the common dictionaries. The sample's
-theme menu offers **Light / Dark / GreenDark**. Select it programmatically with:
+GreenDark document tabs are 28 DIPs high, tool captions 26 and bottom tool tabs 24.
+Selected document tabs keep the surface background and white text whether focused
+or unfocused; their 2-DIP top marker changes from gray to green with focus. Focused
+tool captions use the selected background and a 2-DIP green left marker; unfocused
+captions use the header background. Caption text uses 13 DIPs and Medium weight.
+Icon-button hit areas are 24 DIPs, with 14-DIP glyphs. Auto-hide rails occupy 32 DIPs
+including 28-DIP buttons and their 2-DIP outer margins.
+
+The two generated dictionaries are packaged inside WpfUI and are self-contained.
+Running WpfUI does not require the parent repository, Python, `Theme.xaml` or
+`Dock.Adapter.xaml`. To regenerate after changing the source tokens, run from
+the VitooVisionV2 repository root:
+
+```powershell
+python -X utf8 -S Design/CompactDarkGreen/generate_resources.py --dock-output Dockpanelsuite/WpfUI/Themes
+```
+
+Without `--dock-output`, the generator continues to produce only its four general
+theme dictionaries. The explicit option also writes the two WpfUI GreenDark
+dictionaries. Edit the source tokens or generator rather than the generated files.
+
+The sample's theme menu offers **Light / Dark / GreenDark**. Select the compact
+theme programmatically with:
 
 ```csharp
 Workspace.Theme = DockTheme.GreenDark;
@@ -388,21 +412,29 @@ other split groups retain their selected tabs without the active highlight.
 Toolbar/menu interaction retains the last active pane. Active state is derived
 when restoring the layout; it is not serialized separately.
 
-`Controls.xaml` distinguishes active, selected-inactive and unselected tabs.
-The same active colors apply to tool captions, their bottom tabs, auto-hide
-flyouts and floating headers. Customize `Dps.ActiveTabBackground`,
-`Dps.ActiveTabForeground`, `Dps.ActiveTabBorder`, `Dps.InactiveTabBackground`,
-`Dps.InactiveTabForeground` and `Dps.InactiveTabBorder` in each palette XAML or
-in workspace resources. Custom header templates can bind to `Item.IsActive`. Document tabs use `Padding="4,2"`
-and tool tabs use `Padding="2,0"` in `Controls.xaml` for a more compact strip.
+`Controls.xaml` distinguishes focused, selected-inactive and unselected tabs.
+`Item.IsActive` identifies the last active item; the default templates additionally
+check keyboard focus in its group and activation of the containing window before
+showing the focused marker. Moving focus into host chrome or deactivating the window
+therefore leaves the selection visible without its green focus marker.
 
-Palette brush keys: `Dps.Background`, `Dps.Surface`, `Dps.Header`, `Dps.Foreground`,
-`Dps.Muted`, `Dps.Border`, `Dps.Hover`, `Dps.Accent`, `Dps.Selected`, `Dps.Preview`,
-and `Dps.Success`. Override these in workspace resources to match your app.
-Docking guide brush keys are `Dps.GuideBackground`, `Dps.GuidePlate`,
-`Dps.GuideBorder`, `Dps.GuideGlyph`, `Dps.GuideHover`, and `Dps.GuideHoverGlyph`.
-Theme changes preserve documents and existing floating-window instances. Context
-menus and floating chrome share the live workspace palette.
+Customize `Dps.ActiveTabBackground`, `Dps.ActiveTabForeground`,
+`Dps.ActiveTabBorder`, `Dps.InactiveTabBackground`,
+`Dps.InactiveTabForeground` and `Dps.InactiveTabBorder` in each palette XAML or
+in workspace resources. Tool and floating captions have a separate focused
+background key, `Dps.ActiveCaptionBackground`; GreenDark maps it to the selected
+background while its document tabs keep the surface background. Custom header
+templates can use `Item.IsActive` together with their actual focus/window state.
+
+Each palette has 24 root brush keys. General keys are `Dps.Background`,
+`Dps.Surface`, `Dps.Header`, `Dps.Foreground`, `Dps.Muted`, `Dps.Border`,
+`Dps.Hover`, `Dps.Accent`, `Dps.Selected`, `Dps.Preview` and `Dps.Success`.
+Docking guide keys are `Dps.GuideBackground`, `Dps.GuidePlate`,
+`Dps.GuideBorder`, `Dps.GuideGlyph`, `Dps.GuideHover` and `Dps.GuideHoverGlyph`;
+the six tab-state keys and `Dps.ActiveCaptionBackground` complete the contract.
+All palette brushes are frozen; replace a resource to customize it rather than
+mutating its brush. Theme changes preserve documents and existing floating-window
+instances. Context menus and floating chrome share the live workspace resources.
 
 ## Layout snapshots
 

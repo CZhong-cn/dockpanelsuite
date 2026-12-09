@@ -56,6 +56,7 @@
       </ControlTemplate>
     </Setter.Value></Setter>
     <Style.Triggers>
+      <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.3" /></Trigger>
       <Trigger Property="IsHighlighted" Value="True">
         <Setter Property="Background" Value="{DynamicResource Dps.GuideHover}" />
         <Setter Property="BorderBrush" Value="{DynamicResource Dps.Accent}" />

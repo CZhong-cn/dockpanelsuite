@@ -2,6 +2,24 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:sys="clr-namespace:System;assembly=mscorlib"
                     xmlns:local="clr-namespace:DockPanelSuite.Wpf">
+  <!-- 默认保留原主题自适应尺寸；GreenDark 使用生成的紧凑度量覆盖。 -->
+  <sys:Double x:Key="Dps.DocumentTabHeight">NaN</sys:Double>
+  <sys:Double x:Key="Dps.ToolCaptionHeight">NaN</sys:Double>
+  <sys:Double x:Key="Dps.ToolTabHeight">NaN</sys:Double>
+  <sys:Double x:Key="Dps.ControlHeight">NaN</sys:Double>
+  <sys:Double x:Key="Dps.MenuRowHeight">NaN</sys:Double>
+  <sys:Double x:Key="Dps.RailHeight">NaN</sys:Double>
+  <FontWeight x:Key="Dps.TabSelectedWeight">Normal</FontWeight>
+  <sys:Double x:Key="Dps.IconHitSize">24</sys:Double>
+  <sys:Double x:Key="Dps.ToolCaptionFontSize">12</sys:Double>
+  <sys:Double x:Key="Dps.DisabledOpacity">0.4</sys:Double>
+  <Thickness x:Key="Dps.TabPadding">4,2</Thickness>
+  <Thickness x:Key="Dps.ToolTabPadding">2,0</Thickness>
+  <Thickness x:Key="Dps.TabStripMargin">0,0,0,1</Thickness>
+  <Thickness x:Key="Dps.RailButtonMargin">1</Thickness>
+  <Thickness x:Key="Dps.RailGroupMargin">3</Thickness>
+  <Thickness x:Key="Dps.RailPadding">6</Thickness>
+  <Thickness x:Key="Dps.ButtonPadding">12,7</Thickness>
   <FontFamily x:Key="Dps.FontFamily">Segoe UI</FontFamily>
   <sys:Double x:Key="Dps.FontSize">12</sys:Double>
   <GridLength x:Key="Dps.SplitterLength">2</GridLength>

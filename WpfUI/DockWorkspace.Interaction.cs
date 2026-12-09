@@ -62,8 +62,11 @@ namespace DockPanelSuite.Wpf
             }
             else
             {
-                // Keep the shared dictionary identity: popup menus and floating windows
-                // must observe the same live palette as docked panes.
+                // 保留共享字典身份，使浮窗、菜单和已展开面板同步更新。
+                // 紧凑主题还覆盖度量；替换合并字典，避免切回其它主题后残留尺寸。
+                _themeResources.MergedDictionaries.Clear();
+                foreach (var dictionary in palette.MergedDictionaries)
+                    _themeResources.MergedDictionaries.Add(dictionary);
                 foreach (System.Collections.DictionaryEntry entry in palette) _themeResources[entry.Key] = entry.Value;
             }
         }
@@ -256,6 +259,11 @@ namespace DockPanelSuite.Wpf
 
         private void OnOwnerMouseDown(object sender, MouseButtonEventArgs args)
         {
+            // 内容区的真实事件来源优先于鼠标悬浮缓存；内部点击不能先关闭展开面板。
+            var source = args.OriginalSource as System.Windows.Media.Visual;
+            if (_flyout != null && source != null &&
+                (ReferenceEquals(_flyout, source) || _flyout.IsAncestorOf(source) ||
+                 _rails.Any(rail => ReferenceEquals(rail, source) || rail.IsAncestorOf(source)))) return;
             if (_autoHideItem != null && _flyout != null && !_flyout.IsMouseOver && !_rails.Any(rail => rail.IsMouseOver))
                 DismissAutoHide();
         }

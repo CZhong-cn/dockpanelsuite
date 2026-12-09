@@ -1,0 +1,24 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:sys="clr-namespace:System;assembly=mscorlib">
+  <!-- 由主题 token 生成；仅 GreenDark 覆盖紧凑尺寸，其他主题保留共享默认值。 -->
+  <FontFamily x:Key="Dps.FontFamily">Noto Sans SC, Microsoft YaHei UI, Segoe UI</FontFamily>
+  <sys:Double x:Key="Dps.FontSize">12</sys:Double>
+  <sys:Double x:Key="Dps.ToolCaptionFontSize">13</sys:Double>
+  <sys:Double x:Key="Dps.DocumentTabHeight">28</sys:Double>
+  <sys:Double x:Key="Dps.ToolCaptionHeight">26</sys:Double>
+  <sys:Double x:Key="Dps.ToolTabHeight">24</sys:Double>
+  <sys:Double x:Key="Dps.ControlHeight">24</sys:Double>
+  <sys:Double x:Key="Dps.MenuRowHeight">28</sys:Double>
+  <sys:Double x:Key="Dps.IconHitSize">24</sys:Double>
+  <sys:Double x:Key="Dps.RailHeight">28</sys:Double>
+  <Thickness x:Key="Dps.RailButtonMargin">2</Thickness>
+  <Thickness x:Key="Dps.RailGroupMargin">0</Thickness>
+  <FontWeight x:Key="Dps.TabSelectedWeight">Medium</FontWeight>
+  <sys:Double x:Key="Dps.DisabledOpacity">0.45</sys:Double>
+  <Thickness x:Key="Dps.HeaderTitleMargin">8,0,8,0</Thickness>
+  <Thickness x:Key="Dps.ToolPaneHeaderMargin">4,0,4,0</Thickness>
+  <Thickness x:Key="Dps.TabPadding">4,0</Thickness>
+  <Thickness x:Key="Dps.ToolTabPadding">2,0</Thickness>
+  <Thickness x:Key="Dps.RailPadding">8,0</Thickness>
+  <Thickness x:Key="Dps.ButtonPadding">8,0</Thickness>
+  <Thickness x:Key="Dps.TabStripMargin">0</Thickness>
+</ResourceDictionary>

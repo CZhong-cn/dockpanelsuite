@@ -47,9 +47,10 @@ namespace DockPanelSuite.Wpf.Tests
             AssertActive(_left); AssertTab(left, true); AssertTab(right, false);
             Assert.IsFalse(other.IsSelected);
             Assert.AreEqual(Colors.Transparent, ColorOf(TabFrame(other).Background));
-            Assert.AreNotEqual(ColorOf(TabFrame(left).Background), ColorOf(TabFrame(right).Background));
+            if (theme == DockTheme.GreenDark) Assert.AreEqual(ColorOf(TabFrame(left).Background), ColorOf(TabFrame(right).Background));
+            else Assert.AreNotEqual(ColorOf(TabFrame(left).Background), ColorOf(TabFrame(right).Background));
             Assert.AreNotEqual(ColorOf(TabFrame(left).BorderBrush), ColorOf(TabFrame(right).BorderBrush));
-            Assert.AreEqual(ColorOf(left.Foreground), ColorOf(HeaderPart<Button>((DockItemHeader)left.Header, "Close").Foreground));
+            Assert.AreEqual(BrushColor("Dps.Muted"), ColorOf(HeaderPart<Button>((DockItemHeader)left.Header, "Close").Foreground));
 
             Keyboard.Focus((TextBox)_right.Content); Pump();
             AssertActive(_right); AssertTab(left, false); AssertTab(right, true);
@@ -91,11 +92,12 @@ namespace DockPanelSuite.Wpf.Tests
             {
                 _workspace.Theme = theme; Pump();
                 AssertActive(_solution); AssertCaption(tools, true); AssertTab(selected, true);
-                Assert.AreEqual(BrushColor("Dps.ActiveTabForeground"), ColorOf(HeaderPart<Button>(caption, "Pin").Foreground));
+                Assert.AreEqual(BrushColor("Dps.Muted"), ColorOf(HeaderPart<Button>(caption, "Pin").Foreground));
                 AssertTab(Page(_left), false); AssertTab(Page(_right), false);
             }
             var custom = new SolidColorBrush(Colors.Purple);
             _workspace.Resources["Dps.ActiveTabBackground"] = custom; Pump();
+            _workspace.Resources["Dps.ActiveCaptionBackground"] = custom; Pump();
             Assert.AreSame(custom, CaptionFrame(tools).Background);
             Assert.AreSame(custom, TabFrame(selected).Background);
             Keyboard.Focus((TextBox)_right.Content); Pump();
@@ -113,10 +115,12 @@ namespace DockPanelSuite.Wpf.Tests
             Assert.IsFalse(_right.IsActive);
             floating.Activate(); Pump();
             AssertActive(_right);
-            Assert.AreEqual(BrushColor("Dps.ActiveTabBackground"), ColorOf(header.Background));
-            Assert.AreEqual(BrushColor("Dps.ActiveTabForeground"), ColorOf(HeaderPart<Button>(header, "Close").Foreground));
+            Assert.AreEqual(BrushColor("Dps.ActiveCaptionBackground"), ColorOf(header.Background));
+            Assert.AreEqual(BrushColor("Dps.Muted"), ColorOf(HeaderPart<Button>(header, "Close").Foreground));
             _workspace.Activate(_left); Pump();
-            Assert.IsFalse(_right.IsActive); Assert.IsNull(header.Background);
+            Assert.IsFalse(_right.IsActive);
+            header = Find<DockItemHeader>(floating).Single();
+            Assert.AreEqual(BrushColor("Dps.Header"), ColorOf(header.Background));
             _workspace.AutoHideGroup(_solution); _workspace.OpenAutoHide(_output); Pump();
             var flyout = Tools(DockState.AutoHide);
             AssertActive(_output); AssertCaption(flyout, true); AssertTab(Page(_output), true);
@@ -145,6 +149,56 @@ namespace DockPanelSuite.Wpf.Tests
             _workspace.ActivateNextDocument(); Pump(); AssertActive(_workspace.ActiveItem);
         }
 
+
+        [TestCase(DockState.Document), TestCase(DockState.Right), TestCase(DockState.AutoHide), TestCase(DockState.Float)]
+        public void ClickingNonFocusableContentActivatesItsPane(DockState state)
+        {
+            _workspace.Theme = DockTheme.GreenDark;
+            var surface = new Border { Background = Brushes.Transparent, Child = new TextBlock { Text = "不接收键盘焦点的图像/内容区" } };
+            var item = new DockItem("surface", "Surface", surface);
+            _workspace.Add(item, state == DockState.Document ? DockState.Document : DockState.Right);
+            if (state == DockState.Document) _workspace.Dock(item, _right, DockPosition.Bottom);
+            if (state == DockState.AutoHide) { _workspace.AutoHideGroup(item); _workspace.OpenAutoHide(item); }
+            else if (state == DockState.Float) _workspace.Float(item);
+            _host.Activate(); Pump(); Keyboard.ClearFocus(); Keyboard.Focus((TextBox)_left.Content); Pump();
+            AssertActive(_left);
+            var window = Window.GetWindow(surface); window.Activate(); Pump();
+            var args = new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = Mouse.PreviewMouseDownEvent };
+            surface.RaiseEvent(args); args.RoutedEvent = Mouse.MouseDownEvent; surface.RaiseEvent(args); Pump();
+            AssertActive(item);
+            Assert.IsTrue(Find<ContentPresenter>(window).Single(presenter => ReferenceEquals(presenter.Content, surface)).IsKeyboardFocusWithin, "非焦点内容点击后，所属内容容器须取得焦点以表达激活。");
+            if (state == DockState.Float)
+            {
+                var header = Find<DockItemHeader>(window).Single();
+                Assert.AreEqual(BrushColor("Dps.ActiveCaptionBackground"), ColorOf(header.Background));
+            }
+            else
+            {
+                AssertTab(Page(item), true);
+                if (state != DockState.Document) AssertCaption(Tools(state == DockState.AutoHide ? DockState.AutoHide : DockState.Right), true);
+            }
+            Assert.AreSame(surface, item.Content);
+        }
+
+        [Test]
+        public void HandledContentFocusActivatesWithoutStealingTheEditorFocus()
+        {
+            _workspace.Theme = DockTheme.GreenDark;
+            var editor = new TextBox { Text = "保留编辑器焦点" };
+            editor.GotKeyboardFocus += (sender, args) => args.Handled = true;
+            editor.MouseDown += (sender, args) => args.Handled = true;
+            var item = new DockItem("handled-editor", "Editor", editor);
+            _workspace.Add(item, DockState.Right);
+            _host.Activate(); Pump(); Keyboard.ClearFocus(); Keyboard.Focus((TextBox)_left.Content); Pump();
+            AssertActive(_left);
+            Keyboard.Focus(editor); Pump();
+            AssertActive(item);
+            Assert.AreSame(editor, Keyboard.FocusedElement);
+            editor.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = Mouse.MouseDownEvent }); Pump();
+            Assert.AreSame(editor, Keyboard.FocusedElement);
+            AssertCaption(Tools(), true);
+        }
+
         private DockItem Add(string id, DockState state)
         { var item = new DockItem(id, id, new TextBox { Text = id }); _workspace.Add(item, state); return item; }
         private void AssertActive(DockItem expected)
@@ -159,7 +213,7 @@ namespace DockPanelSuite.Wpf.Tests
         }
         private void AssertCaption(TabControl tools, bool active)
         {
-            Assert.AreEqual(BrushColor(active ? "Dps.ActiveTabBackground" : "Dps.Header"), ColorOf(CaptionFrame(tools).Background));
+            Assert.AreEqual(BrushColor(active ? "Dps.ActiveCaptionBackground" : "Dps.Header"), ColorOf(CaptionFrame(tools).Background));
             Assert.AreEqual(BrushColor(active ? "Dps.ActiveTabForeground" : "Dps.Foreground"), ColorOf(Caption(tools).Foreground));
         }
         private Color BrushColor(string key) => ColorOf(_workspace.FindResource(key));

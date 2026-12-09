@@ -63,9 +63,23 @@ namespace DockPanelSuite.Wpf
             if (_items.Any(other => ReferenceEquals(other.Content, item.Content)))
                 throw new ArgumentException("Content must not be shared by two items.", nameof(item));
             item.Owner = this;
-            var presenter = new ContentPresenter { Content = item.Content };
-            presenter.GotKeyboardFocus += (sender, args) => ActivateFromContent(item);
-            presenter.PreviewMouseDown += (sender, args) => ActivateFromContent(item);
+            // 图像、空白区域等内容不一定可聚焦；容器接住这类点击后的焦点，
+            // 但不增加 Tab 停靠点，也不抢走内部编辑器已取得的键盘焦点。
+            var presenter = new ContentPresenter { Content = item.Content, Focusable = true };
+            KeyboardNavigation.SetIsTabStop(presenter, false);
+            // 子控件可能已处理路由事件，面板激活仍需收到通知；不修改 Handled。
+            presenter.AddHandler(Keyboard.GotKeyboardFocusEvent,
+                new KeyboardFocusChangedEventHandler((sender, args) => ActivateFromContent(item)), true);
+            presenter.AddHandler(Mouse.PreviewMouseDownEvent,
+                new MouseButtonEventHandler((sender, args) => ActivateFromContent(item)), true);
+            presenter.AddHandler(Mouse.MouseDownEvent, new MouseButtonEventHandler((sender, args) =>
+            {
+                ActivateFromContent(item);
+                // 冒泡阶段位于子控件处理之后：可编辑控件已自行聚焦时保持其焦点。
+                if (ActiveItem == item && presenter.IsVisible && !presenter.IsKeyboardFocusWithin &&
+                    Window.GetWindow(presenter)?.IsActive == true)
+                    presenter.Focus();
+            }), true);
             _presenters.Add(item, presenter);
             _items.Add(item);
             ShowCore(item, state, initialSize);

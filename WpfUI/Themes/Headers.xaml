@@ -22,6 +22,7 @@
               <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <Border Grid.ColumnSpan="3" Background="{TemplateBinding Background}" IsHitTestVisible="False" />
+            <Border x:Name="FloatingFocusMarker" Grid.ColumnSpan="3" Width="2" HorizontalAlignment="Left" Background="{DynamicResource Dps.Accent}" Visibility="Collapsed" IsHitTestVisible="False" />
             <TextBlock x:Name="Title" Grid.Column="0" Text="{Binding Item.Title, RelativeSource={RelativeSource TemplatedParent}}"
                        ToolTip="{Binding Item.Title, RelativeSource={RelativeSource TemplatedParent}}"
                        Margin="{DynamicResource Dps.HeaderTitleMargin}" MaxWidth="{DynamicResource Dps.TabTitleMaxWidth}"
@@ -31,19 +32,29 @@
                     local:DockItemHeader.IsDragHandle="False"
                     ToolTip="自动隐藏整组 / Auto-hide group" AutomationProperties.Name="自动隐藏整组 / Auto-hide group"
                     Command="{x:Static local:DockItemHeader.TogglePinCommand}"
-                    CommandTarget="{Binding RelativeSource={RelativeSource TemplatedParent}}" Foreground="{TemplateBinding Foreground}">
+                    CommandTarget="{Binding RelativeSource={RelativeSource TemplatedParent}}" Foreground="{DynamicResource Dps.Muted}">
               <Path x:Name="PinGlyph" Data="{DynamicResource Dps.PinGeometry}" Width="12" Height="14"
                     Stretch="Uniform" StrokeThickness="1.3" RenderTransformOrigin="0.5,0.5"
                     Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
             </Button>
-            <Button x:Name="Close" Grid.Column="2" Content="×" Style="{DynamicResource Dps.IconButton}"
+            <Button x:Name="Close" Grid.Column="2" Style="{DynamicResource Dps.IconButton}"
                     local:DockItemHeader.IsDragHandle="False"
                     ToolTip="隐藏面板 / Close pane (Ctrl+F4)" AutomationProperties.Name="隐藏面板 / Close pane (Ctrl+F4)"
                     IsEnabled="{Binding Item.CanClose, RelativeSource={RelativeSource TemplatedParent}}"
                     Command="{x:Static local:DockItemHeader.CloseCommand}"
-                    CommandTarget="{Binding RelativeSource={RelativeSource TemplatedParent}}" Foreground="{TemplateBinding Foreground}" />
+                    CommandTarget="{Binding RelativeSource={RelativeSource TemplatedParent}}" Foreground="{DynamicResource Dps.Muted}">
+              <Path Data="M2,2 L12,12 M12,2 L2,12" Width="14" Height="14" Stretch="Uniform" StrokeThickness="1.3"
+                    Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+            </Button>
           </Grid>
           <ControlTemplate.Triggers>
+            <MultiDataTrigger>
+              <MultiDataTrigger.Conditions>
+                <Condition Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=TabItem}}" Value="False" />
+                <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=TabItem}}" Value="False" />
+              </MultiDataTrigger.Conditions>
+              <Setter TargetName="Close" Property="Visibility" Value="Hidden" />
+            </MultiDataTrigger>
             <DataTrigger Binding="{Binding Item.ShowCloseButton, RelativeSource={RelativeSource Self}}" Value="False">
               <Setter TargetName="Close" Property="Visibility" Value="Collapsed" />
             </DataTrigger>
@@ -51,8 +62,18 @@
               <Setter Property="Margin" Value="{DynamicResource Dps.ToolPaneHeaderMargin}" />
               <Setter TargetName="TitleColumn" Property="Width" Value="*" />
               <Setter TargetName="Title" Property="MaxWidth" Value="{DynamicResource Dps.ToolPaneTitleMaxWidth}" />
+              <Setter TargetName="Title" Property="FontSize" Value="{DynamicResource Dps.ToolCaptionFontSize}" />
+              <Setter TargetName="Title" Property="FontWeight" Value="Medium" />
             </Trigger>
-            <DataTrigger Binding="{Binding Item.State, RelativeSource={RelativeSource Self}}" Value="{x:Static local:DockState.Float}"><Setter TargetName="Pin" Property="Visibility" Value="Visible" /></DataTrigger>
+            <DataTrigger Binding="{Binding Item.State, RelativeSource={RelativeSource Self}}" Value="{x:Static local:DockState.Float}">
+              <Setter TargetName="Pin" Property="Visibility" Value="Visible" />
+              <Setter Property="Height" Value="{DynamicResource Dps.ToolCaptionHeight}" />
+              <Setter Property="Background" Value="{DynamicResource Dps.Header}" />
+              <Setter TargetName="TitleColumn" Property="Width" Value="*" />
+              <Setter TargetName="Title" Property="MaxWidth" Value="{DynamicResource Dps.ToolPaneTitleMaxWidth}" />
+              <Setter TargetName="Title" Property="FontSize" Value="{DynamicResource Dps.ToolCaptionFontSize}" />
+              <Setter TargetName="Title" Property="FontWeight" Value="Medium" />
+            </DataTrigger>
             <DataTrigger Binding="{Binding Item.State, RelativeSource={RelativeSource Self}}" Value="{x:Static local:DockState.Left}"><Setter TargetName="Pin" Property="Visibility" Value="Visible" /></DataTrigger>
             <DataTrigger Binding="{Binding Item.State, RelativeSource={RelativeSource Self}}" Value="{x:Static local:DockState.Right}"><Setter TargetName="Pin" Property="Visibility" Value="Visible" /></DataTrigger>
             <DataTrigger Binding="{Binding Item.State, RelativeSource={RelativeSource Self}}" Value="{x:Static local:DockState.Top}"><Setter TargetName="Pin" Property="Visibility" Value="Visible" /></DataTrigger>
@@ -77,8 +98,11 @@
               <MultiDataTrigger.Conditions>
                 <Condition Binding="{Binding Item.State, RelativeSource={RelativeSource Self}}" Value="{x:Static local:DockState.Float}" />
                 <Condition Binding="{Binding Item.IsActive, RelativeSource={RelativeSource Self}}" Value="True" />
+                <Condition Binding="{Binding IsActive, RelativeSource={RelativeSource AncestorType=Window}}" Value="True" />
+                <Condition Binding="{Binding IsKeyboardFocusWithin, RelativeSource={RelativeSource AncestorType=Window}}" Value="True" />
               </MultiDataTrigger.Conditions>
-              <Setter Property="Background" Value="{DynamicResource Dps.ActiveTabBackground}" />
+              <Setter Property="Background" Value="{DynamicResource Dps.ActiveCaptionBackground}" />
+              <Setter TargetName="FloatingFocusMarker" Property="Visibility" Value="Visible" />
               <Setter Property="Foreground" Value="{DynamicResource Dps.ActiveTabForeground}" />
             </MultiDataTrigger>
             <Trigger SourceName="Pin" Property="IsMouseOver" Value="True"><Setter TargetName="Pin" Property="Foreground" Value="{DynamicResource Dps.Foreground}" /></Trigger>

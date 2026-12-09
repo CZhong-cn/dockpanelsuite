@@ -6,7 +6,9 @@
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderBrush" Value="{DynamicResource Dps.Border}" />
     <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="Padding" Value="12,7" />
+    <Setter Property="Padding" Value="{DynamicResource Dps.ButtonPadding}" />
+    <Setter Property="Height" Value="{DynamicResource Dps.ControlHeight}" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
     <Setter Property="Cursor" Value="Hand" />
     <Setter Property="Template">
       <Setter.Value>
@@ -19,7 +21,14 @@
             <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Frame" Property="Background" Value="{DynamicResource Dps.Hover}" /></Trigger>
             <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource Dps.Accent}" /></Trigger>
             <Trigger Property="IsPressed" Value="True"><Setter TargetName="Frame" Property="Background" Value="{DynamicResource Dps.Selected}" /></Trigger>
-            <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4" /></Trigger>
+            <MultiDataTrigger>
+              <MultiDataTrigger.Conditions>
+                <Condition Binding="{Binding Tag.IsActive, RelativeSource={RelativeSource Self}}" Value="True" />
+                <Condition Binding="{Binding Tag.State, RelativeSource={RelativeSource Self}}" Value="{x:Static local:DockState.AutoHide}" />
+              </MultiDataTrigger.Conditions>
+              <Setter TargetName="Frame" Property="Background" Value="{DynamicResource Dps.Selected}" />
+            </MultiDataTrigger>
+            <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="{DynamicResource Dps.DisabledOpacity}" /></Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
       </Setter.Value>
@@ -27,7 +36,7 @@
   </Style>
   <Style x:Key="Dps.IconButton" TargetType="Button" BasedOn="{StaticResource Dps.Button}">
     <Setter Property="BorderThickness" Value="0" /><Setter Property="Padding" Value="5,1" />
-    <Setter Property="MinWidth" Value="24" /><Setter Property="MinHeight" Value="24" />
+    <Setter Property="MinWidth" Value="{DynamicResource Dps.IconHitSize}" /><Setter Property="Height" Value="{DynamicResource Dps.IconHitSize}" />
   </Style>
   <Style x:Key="Dps.Workspace" TargetType="local:DockWorkspace">
     <Setter Property="FontFamily" Value="{DynamicResource Dps.FontFamily}" />
@@ -44,17 +53,25 @@
     </Style.Triggers>
   </Style>
   <Style x:Key="Dps.RailButton" TargetType="Button" BasedOn="{StaticResource Dps.Button}">
-    <Setter Property="Margin" Value="1" />
-    <Setter Property="Padding" Value="6" />
+    <Setter Property="Margin" Value="{DynamicResource Dps.RailButtonMargin}" />
+    <Setter Property="Padding" Value="{DynamicResource Dps.RailPadding}" />
+    <Setter Property="Height" Value="{DynamicResource Dps.RailHeight}" />
+    <Setter Property="Foreground" Value="{DynamicResource Dps.Muted}" />
     <Setter Property="ContentTemplate" Value="{DynamicResource Dps.RailTitle}" />
+    <Setter Property="BorderThickness" Value="0" />
     <Style.Triggers>
+      <DataTrigger Binding="{Binding Tag.IsActive, RelativeSource={RelativeSource Self}}" Value="True">
+        <Setter Property="Foreground" Value="{DynamicResource Dps.Accent}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Dps.Accent}" />
+        <Setter Property="BorderThickness" Value="0,2,0,0" />
+      </DataTrigger>
       <Trigger Property="local:DockChrome.Edge" Value="Left"><Setter Property="LayoutTransform"><Setter.Value><RotateTransform Angle="-90" /></Setter.Value></Setter></Trigger>
       <Trigger Property="local:DockChrome.Edge" Value="Right"><Setter Property="LayoutTransform"><Setter.Value><RotateTransform Angle="-90" /></Setter.Value></Setter></Trigger>
     </Style.Triggers>
   </Style>
   <Style x:Key="Dps.RailGroup" TargetType="Border">
-    <Setter Property="CornerRadius" Value="3" /><Setter Property="Margin" Value="3" />
-    <Setter Property="Background" Value="{DynamicResource Dps.Header}" />
+    <Setter Property="CornerRadius" Value="3" /><Setter Property="Margin" Value="{DynamicResource Dps.RailGroupMargin}" />
+    <Setter Property="Background" Value="{DynamicResource Dps.Background}" />
   </Style>
   <Style x:Key="Dps.AutoHideFlyout" TargetType="Border">
     <Setter Property="BorderThickness" Value="1" /><Setter Property="Margin" Value="1" />
@@ -70,7 +87,7 @@
   </Style>
   <Style x:Key="Dps.DropPreview" TargetType="Border">
     <Setter Property="IsHitTestVisible" Value="False" />
-    <Setter Property="BorderThickness" Value="2" /><Setter Property="CornerRadius" Value="2" />
+    <Setter Property="BorderThickness" Value="1" /><Setter Property="CornerRadius" Value="2" />
     <Setter Property="Background" Value="{DynamicResource Dps.Preview}" />
     <Setter Property="BorderBrush" Value="{DynamicResource Dps.Accent}" />
     <Setter Property="HorizontalAlignment" Value="Left" /><Setter Property="VerticalAlignment" Value="Top" />
