@@ -98,7 +98,10 @@ namespace DockPanelSuite.Wpf
 
         public void Pin(DockItem item) { RequireItem(item); Show(item, item.LastDockState); }
 
-        public void OpenAutoHide(DockItem item)
+        public void OpenAutoHide(DockItem item) => OpenAutoHide(item, focusContent: true);
+
+        /// <summary>Open the flyout, optionally preserving the caller's keyboard focus.</summary>
+        public void OpenAutoHide(DockItem item, bool focusContent)
         {
             RequireItem(item);
             if (item.State != DockState.AutoHide) throw new ArgumentException("The item is not auto-hidden.", nameof(item));
@@ -106,7 +109,7 @@ namespace DockPanelSuite.Wpf
             _autoHideItem = item;
             SetActiveItem(item);
             Render();
-            FocusContent(item);
+            if (focusContent) FocusContent(item);
         }
 
         public void DismissAutoHide()

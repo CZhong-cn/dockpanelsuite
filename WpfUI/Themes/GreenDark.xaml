@@ -20,7 +20,7 @@
   <SolidColorBrush x:Key="Dps.GuideBorder" Color="#12C785" po:Freeze="True" />
   <SolidColorBrush x:Key="Dps.GuideGlyph" Color="#5DDEAB" po:Freeze="True" />
   <SolidColorBrush x:Key="Dps.GuideHover" Color="#12C785" po:Freeze="True" />
-  <SolidColorBrush x:Key="Dps.GuideHoverGlyph" Color="#102B20" po:Freeze="True" />
+  <SolidColorBrush x:Key="Dps.GuideHoverGlyph" Color="#FFFFFF" po:Freeze="True" />
   <SolidColorBrush x:Key="Dps.ActiveTabBackground" Color="#1F1F1F" po:Freeze="True" />
   <SolidColorBrush x:Key="Dps.ActiveTabForeground" Color="#FFFFFF" po:Freeze="True" />
   <SolidColorBrush x:Key="Dps.ActiveTabBorder" Color="#12C785" po:Freeze="True" />
