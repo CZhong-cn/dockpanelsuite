@@ -9,6 +9,17 @@
   <sys:Double x:Key="Dps.ControlHeight">24</sys:Double>
   <sys:Double x:Key="Dps.MenuRowHeight">28</sys:Double>
   <sys:Double x:Key="Dps.IconHitSize">24</sys:Double>
+  <CornerRadius x:Key="Dps.PaneCornerRadius">3</CornerRadius>
+  <Thickness x:Key="Dps.PaneBorderThickness">1</Thickness>
+  <Thickness x:Key="Dps.PaneContentBorderThickness">0</Thickness>
+  <Thickness x:Key="Dps.PaneContentMargin">0</Thickness>
+  <Thickness x:Key="Dps.ToolCaptionBorderThickness">0,0,0,1</Thickness>
+  <Thickness x:Key="Dps.ToolTabsBorderThickness">0,1,0,0</Thickness>
+  <GridLength x:Key="Dps.SplitterLength">4</GridLength>
+  <Thickness x:Key="Dps.SplitterVerticalMargin">-2,0,-2,0</Thickness>
+  <Thickness x:Key="Dps.SplitterHorizontalMargin">0,-2,0,-2</Thickness>
+  <Thickness x:Key="Dps.SplitterVerticalInset">2,0,2,0</Thickness>
+  <Thickness x:Key="Dps.SplitterHorizontalInset">0,2,0,2</Thickness>
   <sys:Double x:Key="Dps.RailHeight">28</sys:Double>
   <Thickness x:Key="Dps.RailButtonMargin">2</Thickness>
   <Thickness x:Key="Dps.RailGroupMargin">0</Thickness>

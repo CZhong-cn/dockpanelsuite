@@ -28,4 +28,5 @@
   <SolidColorBrush x:Key="Dps.InactiveTabForeground" Color="#FFFFFF" po:Freeze="True" />
   <SolidColorBrush x:Key="Dps.InactiveTabBorder" Color="#808080" po:Freeze="True" />
   <SolidColorBrush x:Key="Dps.ActiveCaptionBackground" Color="#183E30" po:Freeze="True" />
+  <SolidColorBrush x:Key="Dps.SplitterBackground" Color="#1A1A1A" po:Freeze="True" />
 </ResourceDictionary>

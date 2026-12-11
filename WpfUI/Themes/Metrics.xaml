@@ -39,4 +39,11 @@
   <sys:Double x:Key="Dps.DefaultToolHeight">160</sys:Double>
   <Thickness x:Key="Dps.DropPreviewInset">2</Thickness>
   <local:DockGuideMetrics x:Key="Dps.GuideMetrics" TileSize="32" Step="38" PlateSize="120" ScaleThreshold="240" OuterMargin="12" />
+  <!-- 默认值保持Light/Dark原布局；紧凑主题只覆盖度量。 -->
+  <CornerRadius x:Key="Dps.PaneCornerRadius">0</CornerRadius>
+  <Thickness x:Key="Dps.PaneBorderThickness">0</Thickness>
+  <Thickness x:Key="Dps.PaneContentBorderThickness">1,0,1,1</Thickness>
+  <Thickness x:Key="Dps.PaneContentMargin">1</Thickness>
+  <Thickness x:Key="Dps.ToolCaptionBorderThickness">1</Thickness>
+  <Thickness x:Key="Dps.ToolTabsBorderThickness">1,0,1,1</Thickness>
 </ResourceDictionary>

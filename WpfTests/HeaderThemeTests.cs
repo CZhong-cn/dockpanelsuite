@@ -43,7 +43,7 @@ namespace DockPanelSuite.Wpf.Tests
             var dark = DockThemeResources.Create(DockTheme.Dark);
             StringAssert.EndsWith($"/{theme}.xaml", palette.Source.OriginalString);
             CollectionAssert.AreEquivalent(dark.Keys, palette.Keys);
-            Assert.AreEqual(24, palette.Count);
+            Assert.AreEqual(25, palette.Count);
             foreach (var key in palette.Keys)
             {
                 Assert.IsInstanceOf<SolidColorBrush>(palette[key]);

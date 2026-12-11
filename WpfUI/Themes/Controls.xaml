@@ -1,5 +1,5 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:DockPanelSuite.Wpf">
   <ResourceDictionary.MergedDictionaries>
     <ResourceDictionary Source="Metrics.xaml" />
     <ResourceDictionary Source="Chrome.xaml" />
@@ -66,6 +66,8 @@
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="TabControl">
+          <local:DockPaneBorder x:Name="PaneFrame" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{DynamicResource Dps.PaneBorderThickness}" CornerRadius="{DynamicResource Dps.PaneCornerRadius}">
           <Grid KeyboardNavigation.TabNavigation="Local">
             <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
             <Border Background="{DynamicResource Dps.Header}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="0,0,0,1">
@@ -73,10 +75,11 @@
                 <TabPanel IsItemsHost="True" KeyboardNavigation.TabIndex="1" Margin="{DynamicResource Dps.TabStripMargin}" />
               </ScrollViewer>
             </Border>
-            <Border Grid.Row="1" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1,0,1,1">
-              <ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent" Margin="1" />
+            <Border Grid.Row="1" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{DynamicResource Dps.PaneContentBorderThickness}">
+              <ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent" Margin="{DynamicResource Dps.PaneContentMargin}" />
             </Border>
           </Grid>
+          </local:DockPaneBorder>
         </ControlTemplate>
       </Setter.Value>
     </Setter>
@@ -121,21 +124,24 @@
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="TabControl">
+          <local:DockPaneBorder x:Name="PaneFrame" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{DynamicResource Dps.PaneBorderThickness}" CornerRadius="{DynamicResource Dps.PaneCornerRadius}">
           <Grid KeyboardNavigation.TabNavigation="Local">
             <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-            <Border x:Name="ToolCaptionFrame" Height="{DynamicResource Dps.ToolCaptionHeight}" Background="{DynamicResource Dps.Header}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1">
+            <Border x:Name="ToolCaptionFrame" Height="{DynamicResource Dps.ToolCaptionHeight}" Background="{DynamicResource Dps.Header}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{DynamicResource Dps.ToolCaptionBorderThickness}">
               <ContentPresenter x:Name="ToolCaption" Content="{DynamicResource Dps.ToolPaneHeader}" />
             </Border>
-            <Border Grid.Row="1" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1,0,1,1">
-              <ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent" Margin="1" />
+            <Border Grid.Row="1" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{DynamicResource Dps.PaneContentBorderThickness}">
+              <ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent" Margin="{DynamicResource Dps.PaneContentMargin}" />
             </Border>
             <Border x:Name="ToolFocusMarker" Width="2" HorizontalAlignment="Left" Background="{DynamicResource Dps.Accent}" Visibility="Collapsed" IsHitTestVisible="False" />
-            <Border x:Name="BottomTabs" Grid.Row="2" Background="{DynamicResource Dps.Header}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1,0,1,1">
+            <Border x:Name="BottomTabs" Grid.Row="2" Background="{DynamicResource Dps.Header}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{DynamicResource Dps.ToolTabsBorderThickness}">
               <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" Focusable="False">
                 <TabPanel IsItemsHost="True" KeyboardNavigation.TabIndex="1" />
               </ScrollViewer>
             </Border>
           </Grid>
+          </local:DockPaneBorder>
           <ControlTemplate.Triggers>
             <DataTrigger Binding="{Binding Items.Count, RelativeSource={RelativeSource Self}}" Value="1"><Setter TargetName="BottomTabs" Property="Visibility" Value="Collapsed" /></DataTrigger>
             <Trigger Property="HasItems" Value="False"><Setter TargetName="BottomTabs" Property="Visibility" Value="Collapsed" /></Trigger>
@@ -213,7 +219,7 @@
     <Setter Property="HorizontalAlignment" Value="Stretch" /><Setter Property="VerticalAlignment" Value="Stretch" />
     <Setter Property="ResizeBehavior" Value="PreviousAndNext" /><Setter Property="ShowsPreview" Value="True" />
     <Setter Property="PreviewStyle" Value="{DynamicResource Dps.SplitterPreview}" />
-    <Setter Property="Background" Value="{DynamicResource Dps.Border}" />
+    <Setter Property="Background" Value="{DynamicResource Dps.SplitterBackground}" />
     <Setter Property="Margin" Value="{DynamicResource Dps.SplitterVerticalMargin}" />
     <Setter Property="Padding" Value="{DynamicResource Dps.SplitterVerticalInset}" />
     <Setter Property="Panel.ZIndex" Value="5" />
