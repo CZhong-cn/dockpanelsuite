@@ -77,7 +77,7 @@ namespace DockPanelSuite.Wpf
                 page.SetResourceReference(StyleProperty, tool ? "Dps.ToolTabItem" : "Dps.TabItem");
                 AutomationProperties.SetAutomationId(page, "DockTab:" + item.Id);
                 page.SetBinding(AutomationProperties.NameProperty, new Binding(nameof(DockItem.Title)) { Source = item });
-                page.GotKeyboardFocus += (sender, args) => ActivateFromContent(item);
+                page.GotKeyboardFocus += (sender, args) => ActivateFromContent(item, true);
                 tabs.Items.Add(page);
             }
             string selectedId = flyout ? _autoHideItem?.Id : group.SelectedId;

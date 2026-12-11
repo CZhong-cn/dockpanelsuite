@@ -69,7 +69,7 @@ namespace DockPanelSuite.Wpf
             KeyboardNavigation.SetIsTabStop(presenter, false);
             // 子控件可能已处理路由事件，面板激活仍需收到通知；不修改 Handled。
             presenter.AddHandler(Keyboard.GotKeyboardFocusEvent,
-                new KeyboardFocusChangedEventHandler((sender, args) => ActivateFromContent(item)), true);
+                new KeyboardFocusChangedEventHandler((sender, args) => ActivateFromContent(item, true)), true);
             presenter.AddHandler(Mouse.PreviewMouseDownEvent,
                 new MouseButtonEventHandler((sender, args) => ActivateFromContent(item)), true);
             presenter.AddHandler(Mouse.MouseDownEvent, new MouseButtonEventHandler((sender, args) =>

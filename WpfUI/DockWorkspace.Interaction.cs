@@ -190,8 +190,13 @@ namespace DockPanelSuite.Wpf
             ActiveItemChanged?.Invoke(this, EventArgs.Empty);
         }
 
-        private void ActivateFromContent(DockItem item)
+        private DockItem _pendingFocusItem;
+
+        private void ActivateFromContent(DockItem item, bool fromKeyboardFocus = false)
         {
+            // 显式打开文档后，系统恢复旧逻辑焦点不能覆盖该请求；用户鼠标操作仍优先。
+            if (fromKeyboardFocus && _pendingFocusItem != null && _pendingFocusItem != item) return;
+            if (!fromKeyboardFocus) _pendingFocusItem = null;
             if (!_rendering && item.Owner == this && item.State != DockState.Hidden &&
                 (item.State != DockState.AutoHide || _autoHideItem == item)) SetActiveItem(item);
         }
@@ -210,19 +215,31 @@ namespace DockPanelSuite.Wpf
         private void FocusContent(DockItem item)
         {
             if (!IsLoaded) return;
-            // Wait until the rebuilt presenters have been measured and loaded.
-            Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(() =>
+            // 等待WPF对卸载视图的旧逻辑焦点恢复完成，再移交焦点；新的显式请求替代旧请求。
+            _pendingFocusItem = item;
+            Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, new Action(() =>
             {
-                if (item.Owner != this || ActiveItem != item || item.State == DockState.Hidden) return;
-                var target = item.State == DockState.Float && _floats.TryGetValue(item, out var floating)
-                    ? floating : Window.GetWindow(this);
-                target?.Activate();
-                _presenters[item].MoveFocus(new TraversalRequest(FocusNavigationDirection.First));
+                if (_pendingFocusItem != item) return;
+                try
+                {
+                    if (item.Owner != this || ActiveItem != item || item.State == DockState.Hidden) return;
+                    var target = item.State == DockState.Float && _floats.TryGetValue(item, out var floating)
+                        ? floating : Window.GetWindow(this);
+                    target?.Activate();
+                    var presenter = _presenters[item];
+                    // 新挂载内容若暂无可聚焦子控件，WPF导航可能落到其它面板；回退到本内容承载器，
+                    // 避免刚打开的文档被资源树的GotKeyboardFocus反向改为失活。
+                    presenter.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));
+                    if (!presenter.IsKeyboardFocusWithin) presenter.Focus();
+                }
+                finally { if (_pendingFocusItem == item) _pendingFocusItem = null; }
             }));
         }
 
         private void OnWorkspaceKeyDown(object sender, KeyEventArgs args)
         {
+            // 用户键盘导航与鼠标一样可取消排队的程序焦点移交。
+            _pendingFocusItem = null;
             PanePreviewKeyDown?.Invoke(this, args);
             if (args.Handled) return;
             if (args.Key == Key.Escape && _floatingDrag != null)
