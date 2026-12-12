@@ -126,17 +126,55 @@ namespace DockPanelSuite.Wpf
         {
             RequireItem(item);
             if (item.State == DockState.AutoHide) OpenAutoHide(item);
-            else Show(item, item.State == DockState.Hidden ? item.LastDockState : item.State);
+            else if (!TryActivateMountedItem(item))
+                Show(item, item.State == DockState.Hidden ? item.LastDockState : item.State);
             FocusContent(item);
+        }
+
+        private bool TryActivateMountedItem(DockItem item)
+        {
+            if (_rendering) return false;
+            bool hasTab = TryGetDockedTabs(item, out var tabs, out var page) && page != null;
+            if (!hasTab && (item.State != DockState.Float || !_floats.TryGetValue(item, out var window) ||
+                !window.IsVisible || !(window.Content is System.Windows.Controls.DockPanel frame) ||
+                !frame.Children.Contains(_presenters[item]))) return false;
+
+            VerifyPlacementAllowed(item, item.State);
+            CaptureGeometry();
+            if (_autoHideItem != null)
+            {
+                _autoHideItem = null;
+                DetachFlyout();
+            }
+            if (hasTab && !ReferenceEquals(tabs.SelectedItem, page))
+            {
+                // 现有标签的选择事件负责更新组内选中项、活动项和布局通知。
+                tabs.SelectedItem = page;
+                return true;
+            }
+
+            // 分屏中已选中的标签和浮窗不会触发标签选择事件，仍须同步全局活动项。
+            _selected[item.State] = item.Id;
+            SetActiveItem(item);
+            LayoutChanged?.Invoke(this, EventArgs.Empty);
+            return true;
         }
 
         public void SelectTab(DockItem item)
         {
             RequireItem(item);
-            if (!Docked(item.State)) return;
+            if (TryGetDockedTabs(item, out var tabs, out var page)) tabs.SelectedItem = page;
+        }
+
+        private bool TryGetDockedTabs(DockItem item, out TabControl tabs, out TabItem page)
+        {
+            tabs = null;
+            page = null;
+            if (!Docked(item.State)) return false;
             var group = FindGroup(item);
-            if (group != null && _tabs.TryGetValue(group, out var tabs))
-                tabs.SelectedItem = tabs.Items.Cast<TabItem>().FirstOrDefault(tab => tab.Tag == item);
+            if (group == null || !_tabs.TryGetValue(group, out tabs)) return false;
+            page = tabs.Items.Cast<TabItem>().FirstOrDefault(tab => tab.Tag == item);
+            return true;
         }
 
         public void ActivateNextDocument(bool reverse = false)

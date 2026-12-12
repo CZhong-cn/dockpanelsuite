@@ -72,6 +72,51 @@ namespace DockPanelSuite.Wpf.Tests
         }
 
         [Test]
+        public void ExplicitActivationPreservesSplitTabsAndFloatingContent()
+        {
+            var floatingItem = Add("floating", DockState.Float);
+            _workspace.AutoHide(_output);
+            _workspace.OpenAutoHide(_output, focusContent: false);
+            Pump();
+            var left = Page(_left);
+            var right = Page(_right);
+            var other = Page(_otherTab);
+            var floatingWindow = Window.GetWindow((TextBox)floatingItem.Content);
+            Assert.IsNotNull(floatingWindow);
+            Assert.AreNotSame(_host, floatingWindow);
+            var floatingContent = floatingWindow.Content;
+            Assert.AreSame(_output, _workspace.OpenAutoHideItem);
+
+            int changes = 0;
+            _workspace.LayoutChanged += (sender, args) => changes++;
+            _workspace.Activate(_left);
+            Pump();
+            AssertActive(_left);
+            Assert.IsNull(_workspace.OpenAutoHideItem);
+            Assert.IsTrue(left.IsSelected && right.IsSelected);
+            Assert.IsTrue(((TextBox)_left.Content).IsKeyboardFocusWithin);
+            Assert.AreEqual(1, changes);
+
+            _workspace.Activate(_otherTab);
+            Pump();
+            AssertActive(_otherTab);
+            Assert.IsTrue(left.IsSelected && other.IsSelected);
+            Assert.IsFalse(right.IsSelected);
+            Assert.AreEqual(2, changes);
+
+            _workspace.Activate(floatingItem);
+            Pump();
+            AssertActive(floatingItem);
+            Assert.IsTrue(((TextBox)floatingItem.Content).IsKeyboardFocusWithin);
+            Assert.AreEqual(3, changes);
+            Assert.AreSame(left, Page(_left));
+            Assert.AreSame(right, Page(_right));
+            Assert.AreSame(other, Page(_otherTab));
+            Assert.AreSame(floatingWindow, Window.GetWindow((TextBox)floatingItem.Content));
+            Assert.AreSame(floatingContent, floatingWindow.Content);
+        }
+
+        [Test]
         public void TabSelectionAndKeyboardFocusActivateTheCorrectGroup()
         {
             var right = Page(_right); var other = Page(_otherTab);
