@@ -8,12 +8,14 @@ namespace DockPanelSuite.Wpf
     public sealed class DockItem : INotifyPropertyChanged
     {
         private string _title;
+        private string _headerStatus;
         private DockState _state = DockState.Hidden;
         private bool _canClose = true;
         private bool _showCloseButton = true;
         private bool _isActive;
         private bool _canAutoHide = true;
         private bool _canDockToSides = true;
+        private bool _canDockAsDocument = true;
 
         public DockItem(string id, string title, object content)
         {
@@ -25,6 +27,18 @@ namespace DockPanelSuite.Wpf
 
         public string Id { get; }
         public object Content { get; }
+        /// <summary>宿主显示的临时状态，与窗格标题、持久化标识分开。</summary>
+        public string HeaderStatus
+        {
+            get => _headerStatus;
+            set
+            {
+                Owner?.Dispatcher.VerifyAccess();
+                if (_headerStatus == value) return;
+                _headerStatus = value;
+                Notify(nameof(HeaderStatus));
+            }
+        }
         public string Title
         {
             get => _title;
@@ -52,6 +66,22 @@ namespace DockPanelSuite.Wpf
         {
             get => _canDockToSides;
             set { Owner?.Dispatcher.VerifyAccess(); _canDockToSides = value; Notify(nameof(CanDockToSides)); }
+        }
+        /// <summary>是否允许进入中央文档区。仅允许侧边停靠时，需要给初始隐藏或浮动的窗格一个有效返回位置。</summary>
+        public bool CanDockAsDocument
+        {
+            get => _canDockAsDocument;
+            set
+            {
+                Owner?.Dispatcher.VerifyAccess();
+                if (!value && LastDockState == DockState.Document)
+                {
+                    if (Owner != null) throw new InvalidOperationException("Dock the item at an edge first.");
+                    LastDockState = DockState.Right;
+                }
+                _canDockAsDocument = value;
+                Notify(nameof(CanDockAsDocument));
+            }
         }
         internal DockState DocumentAutoHideEdge { get; set; } = DockState.Bottom;
         public DockState AutoHideEdge => LastDockState == DockState.Document ? DocumentAutoHideEdge : LastDockState;

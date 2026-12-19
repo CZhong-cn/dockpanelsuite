@@ -49,15 +49,16 @@ namespace DockPanelSuite.Wpf
             ValidateNode(split.Second, state, depth + 1, ref count, groups, members, entries);
         }
 
-        private DockLayoutNode RestoreNode(DockLayoutNode node)
+        // 暂存、筛选和恢复都必须复制叶与分支，避免在过滤文档时改动当前工作区。
+        private static DockLayoutNode CopyNode(DockLayoutNode node, Func<string, bool> include)
         {
             if (node is DockTabGroup group)
             {
-                var ids = group.ItemIds.Where(id => _items.Any(item => item.Id == id)).ToList();
+                var ids = group.ItemIds.Where(include).ToList();
                 return ids.Count == 0 ? null : new DockTabGroup { Id = group.Id, ItemIds = ids, SelectedId = ids.Contains(group.SelectedId) ? group.SelectedId : null };
             }
             var source = (DockSplit)node;
-            var first = RestoreNode(source.First); var second = RestoreNode(source.Second);
+            var first = CopyNode(source.First, include); var second = CopyNode(source.Second, include);
             return first == null ? second : second == null ? first : new DockSplit
             { Orientation = source.Orientation, Ratio = source.Ratio, First = first, Second = second };
         }
@@ -65,10 +66,11 @@ namespace DockPanelSuite.Wpf
         private void RestoreLayoutTrees(DockLayout layout)
         {
             _roots.Clear();
+            var registered = new HashSet<string>(_items.Select(item => item.Id), StringComparer.Ordinal);
             if (layout.Version >= 3)
                 foreach (var region in layout.Regions)
                 {
-                    var restored = RestoreNode(region.Root);
+                    var restored = CopyNode(region.Root, registered.Contains);
                     if (restored != null) _roots.Add(region.State, restored);
                 }
             foreach (var item in _items) EnsureItemGroup(item, item.State);

@@ -6,6 +6,7 @@ namespace DockPanelSuite.Wpf
     public sealed partial class DockWorkspace
     {
         private static bool AllowsPlacement(DockItem item, DockState state) =>
+            (state != DockState.Document || item.CanDockAsDocument) &&
             (!IsEdge(state) || item.CanDockToSides) &&
             (state != DockState.AutoHide || item.CanAutoHide);
 

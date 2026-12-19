@@ -23,11 +23,16 @@
             </Grid.ColumnDefinitions>
             <Border Grid.ColumnSpan="3" Background="{TemplateBinding Background}" IsHitTestVisible="False" />
             <Border x:Name="FloatingFocusMarker" Grid.ColumnSpan="3" Width="2" HorizontalAlignment="Left" Background="{DynamicResource Dps.Accent}" Visibility="Collapsed" IsHitTestVisible="False" />
-            <TextBlock x:Name="Title" Grid.Column="0" Text="{Binding Item.Title, RelativeSource={RelativeSource TemplatedParent}}"
+            <DockPanel Grid.Column="0" LastChildFill="True" local:DockItemHeader.IsDragHandle="True">
+            <TextBlock DockPanel.Dock="Right" VerticalAlignment="Center" IsHitTestVisible="False"
+                       Text="{Binding Item.HeaderStatus, RelativeSource={RelativeSource TemplatedParent}}"
+                       Foreground="{DynamicResource Dps.Accent}"/>
+            <TextBlock x:Name="Title" Text="{Binding Item.Title, RelativeSource={RelativeSource TemplatedParent}}"
                        ToolTip="{Binding Item.Title, RelativeSource={RelativeSource TemplatedParent}}"
                        Margin="{DynamicResource Dps.HeaderTitleMargin}" MaxWidth="{DynamicResource Dps.TabTitleMaxWidth}"
                        TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Cursor="SizeAll"
                        local:DockItemHeader.IsDragHandle="True" />
+            </DockPanel>
             <Button x:Name="Pin" Grid.Column="1" Visibility="Collapsed" Style="{DynamicResource Dps.IconButton}"
                     local:DockItemHeader.IsDragHandle="False"
                     ToolTip="自动隐藏整组 / Auto-hide group" AutomationProperties.Name="自动隐藏整组 / Auto-hide group"

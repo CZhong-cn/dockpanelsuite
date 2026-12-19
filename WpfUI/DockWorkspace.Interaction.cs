@@ -362,6 +362,8 @@ namespace DockPanelSuite.Wpf
                 var command = new MenuItem { Header = RegionName(state) };
                 if (IsEdge(state))
                     command.SetBinding(IsEnabledProperty, new System.Windows.Data.Binding(nameof(DockItem.CanDockToSides)) { Source = item });
+                if (state == DockState.Document)
+                    command.SetBinding(IsEnabledProperty, new System.Windows.Data.Binding(nameof(DockItem.CanDockAsDocument)) { Source = item });
                 command.Click += (sender, args) => Show(item, state);
                 menu.Items.Add(command);
             }

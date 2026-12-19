@@ -112,6 +112,40 @@ namespace DockPanelSuite.Wpf.Tests
         }
 
         [Test]
+        public void PaletteCreatesOnlyAfterValidDropUsingTheSameGuides()
+        {
+            int created = 0;
+            DockItem Create() => new DockItem("image-" + ++created, "Image", new Border());
+            var cancelled = _workspace.RunPaneDrag(Create, false, data =>
+            {
+                var over = RaiseDrag(Surface, GuidePoint(DockState.Right, true), DragDrop.PreviewDragOverEvent, data);
+                Assert.AreEqual(DragDropEffects.Copy, over.Effects);
+                Assert.AreEqual(0, created);
+            });
+            Assert.IsNull(cancelled);
+            Assert.IsEmpty(Surface.Children.OfType<DockGuideOverlay>());
+            var blocked = _workspace.RunPaneDrag(Create, false, data =>
+            {
+                var drop = RaiseDrag(Surface, GuidePoint(DockState.Document), DragDrop.PreviewDropEvent, data);
+                Assert.AreEqual(DragDropEffects.None, drop.Effects);
+            });
+            Assert.IsNull(blocked);
+            Assert.AreEqual(0, created);
+            var image = _workspace.RunPaneDrag(Create, false, data =>
+            {
+                var drop = RaiseDrag(Surface, GuidePoint(DockState.Right, true), DragDrop.PreviewDropEvent, data);
+                Assert.AreEqual(DragDropEffects.Copy, drop.Effects);
+            });
+            Pump();
+            Assert.AreEqual(1, created);
+            Assert.AreSame(image, _workspace.ActiveItem);
+            Assert.AreEqual(DockState.Right, image.State);
+            Assert.Throws<InvalidOperationException>(() => _workspace.Show(image, DockState.Document));
+            Assert.Throws<InvalidOperationException>(() => _workspace.Dock(image, _target));
+            Assert.AreEqual(3, _workspace.Items.Count);
+        }
+
+        [Test]
         public void EditorDragHandlersCannotBlockTheGuideOrFinalDrop()
         {
             var editor = (TextBox)_item.Content;
@@ -193,11 +227,12 @@ namespace DockPanelSuite.Wpf.Tests
             return new Point(target.X + target.Size / 2, target.Y + target.Size / 2);
         }
 
-        private DragEventArgs RaiseDrag(UIElement target, Point point, RoutedEvent routedEvent)
+        private DragEventArgs RaiseDrag(UIElement target, Point point, RoutedEvent routedEvent, DataObject data = null)
         {
             // WPF exposes no public constructor, so synthesize its real routed event arguments.
             var args = (DragEventArgs)Activator.CreateInstance(typeof(DragEventArgs), BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
-                null, new object[] { new DataObject(typeof(DockItem), _item), DragDropKeyStates.LeftMouseButton, DragDropEffects.Move, target, point }, null);
+                null, new object[] { data ?? new DataObject(typeof(DockItem), _item), DragDropKeyStates.LeftMouseButton,
+                    data == null ? DragDropEffects.Move : DragDropEffects.Copy, target, point }, null);
             args.RoutedEvent = routedEvent;
             target.RaiseEvent(args);
             return args;

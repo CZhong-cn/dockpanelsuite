@@ -100,6 +100,72 @@ namespace DockPanelSuite.Wpf.Tests
         }
 
         [Test]
+        public void FilteredJsonCanRoundTripToolsWithoutLosingOpenDocuments()
+        {
+            _workspace.Dock(_second, _first, DockPosition.Right, .35);
+            var image = Add("图像", DockState.Right);
+            var document = Add("temporary-document");
+            _workspace.Float(document);
+            _workspace.Activate(_second); Pump();
+            bool Document(DockItem item) => item == _first || item == _second || item == document;
+            string before = _workspace.SaveLayoutJson();
+            string tools = _workspace.SaveLayoutJson(item => !Document(item));
+            Assert.IsFalse(tools.Contains(document.Id));
+            Assert.AreSame(_second, _workspace.ActiveItem);
+            _workspace.LoadLayoutJson(tools); Pump();
+            Assert.AreEqual(DockState.Hidden, document.State);
+            var image2 = Add("image2", DockState.Right);
+            _workspace.Dock(image2, image, DockPosition.Bottom, .4); Pump();
+            var saved = _workspace.SaveLayoutJson(item => !Document(item));
+            _workspace.LoadLayoutJson(before, item => !Document(item)); Pump();
+            Assert.AreEqual(DockState.Float, document.State);
+            Assert.AreEqual("two text", ((TextBox)_second.Content).Text);
+            Assert.Less(_workspace.GroupBounds(_first).Right, _workspace.GroupBounds(_second).Left);
+            Assert.Less(_workspace.GroupBounds(image).Bottom, _workspace.GroupBounds(image2).Top);
+            _workspace.Activate(_second);
+            _workspace.Show(image2, DockState.Left);
+            _workspace.LoadLayoutJson(saved, Document, item => !Document(item)); Pump();
+            Assert.AreEqual(DockState.Float, document.State);
+            Assert.AreEqual(DockState.Right, image2.State);
+            Assert.AreEqual(.6, ((DockSplit)Snapshot().Regions.Single(r => r.State == DockState.Right).Root).Ratio, .01);
+            Assert.Less(_workspace.GroupBounds(_first).Right, _workspace.GroupBounds(_second).Left);
+            _workspace.Remove(image2);
+            _workspace.LoadLayoutJson(before); Pump();
+            Assert.AreSame(_second, _workspace.ActiveItem);
+            Assert.AreEqual(1, _host.OwnedWindows.Count);
+        }
+
+        [Test]
+        public void JsonRestoresAnUnreachableFloatingPaneInsideWorkArea()
+        {
+            _workspace.Float(_second, new Rect(120, 140, 380, 220)); Pump();
+            var json = _workspace.SaveLayoutJson();
+            _workspace.Show(_second, DockState.Document); Pump();
+            var invalidMonitor = System.Text.RegularExpressions.Regex.Replace(json, "\"X\":[-0-9.]+", "\"X\":100000");
+            Assert.AreNotEqual(json, invalidMonitor);
+            _workspace.LoadLayoutJson(invalidMonitor); Pump();
+            var restored = _host.OwnedWindows[0];
+            Assert.IsTrue(SystemParameters.WorkArea.Contains(new Point(restored.Left, restored.Top)));
+            Assert.LessOrEqual(restored.Left + restored.Width, SystemParameters.WorkArea.Right + 1);
+        }
+
+        [Test]
+        public void MalformedJsonAndMissingRequiredPanesLeaveLiveWindowsIntact()
+        {
+            _workspace.Dock(_second, _first, DockPosition.Right);
+            _workspace.Float(_second); Pump();
+            var window = _host.OwnedWindows[0];
+            var valid = _workspace.SaveLayoutJson();
+            var missing = _workspace.SaveLayoutJson(item => item == _first);
+            Assert.Throws<InvalidDataException>(() => _workspace.LoadLayoutJson(missing, required: item => item == _second));
+            foreach (var invalid in new[] { "{}", "{", valid.Replace("\"Version\":5", "\"Version\":999"),
+                         valid.Replace("\"two\"", "\"one\""), valid.Replace("\"Split\"", "\"Unknown\"") })
+                Assert.Throws<InvalidDataException>(() => _workspace.LoadLayoutJson(invalid), invalid);
+            Assert.AreSame(window, _host.OwnedWindows[0]);
+            Assert.AreEqual(DockState.Float, _second.State);
+        }
+
+        [Test]
         public void SnapshotRestoresNestedStructureSelectionsAndSplitRatios()
         {
             var third = Add("third"); var fourth = Add("fourth");

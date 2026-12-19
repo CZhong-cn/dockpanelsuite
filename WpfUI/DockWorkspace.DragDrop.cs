@@ -8,6 +8,47 @@ namespace DockPanelSuite.Wpf
 {
     public sealed partial class DockWorkspace
     {
+        private const string PaneDragFormat = "DockPanelSuite.Wpf.NewPane";
+        private PaneDrag _paneDrag;
+
+        private sealed class PaneDrag
+        {
+            public DockItem Preview;
+            public Func<DockItem> Factory;
+            public bool Dropped;
+            public DockItem Created;
+            public System.Runtime.ExceptionServices.ExceptionDispatchInfo Error;
+        }
+
+        /// <summary>从外部窗格库拖入本工作区。合法放下后才调用工厂，取消或工厂拒绝返回 null。</summary>
+        public DockItem BeginPaneDrag(DependencyObject dragSource, Func<DockItem> factory, bool canDockAsDocument = true)
+        {
+            if (dragSource == null) throw new ArgumentNullException(nameof(dragSource));
+            dragSource.VerifyAccess();
+            return RunPaneDrag(factory, canDockAsDocument, data => DragDrop.DoDragDrop(dragSource, data, DragDropEffects.Copy));
+        }
+
+        internal DockItem RunPaneDrag(Func<DockItem> factory, bool canDockAsDocument, Action<DataObject> startDrag)
+        {
+            Dispatcher.VerifyAccess();
+            if (factory == null) throw new ArgumentNullException(nameof(factory));
+            if (_paneDrag != null) throw new InvalidOperationException("A pane drag is already active.");
+            // 拖放载荷仅带本次标识，工厂及未注册的策略占位项留在目标工作区。
+            var preview = new DockItem(Guid.NewGuid().ToString("N"), string.Empty, new object()) { CanDockAsDocument = canDockAsDocument };
+            _paneDrag = new PaneDrag { Preview = preview, Factory = factory };
+            try
+            {
+                startDrag(new DataObject(PaneDragFormat, preview.Id, false));
+                _paneDrag.Error?.Throw();
+                return _paneDrag.Created;
+            }
+            finally
+            {
+                _paneDrag = null;
+                ClearDropPreview();
+            }
+        }
+
         private DockGuideOverlay _dockGuides;
         private DockTabGroup _dragGroup;
         private bool _dragOuter;
@@ -31,7 +72,8 @@ namespace DockPanelSuite.Wpf
         internal DockState? UpdateDockDrag(DockItem item, Point point)
         {
             Dispatcher.VerifyAccess();
-            if (item?.Owner != this || _grid == null || !InsideDockSurface(point)) { ClearDropPreview(); return null; }
+            if (item == null || (item.Owner != this && item != _paneDrag?.Preview) || _grid == null ||
+                _tabs.Count == 0 || !InsideDockSurface(point)) { ClearDropPreview(); return null; }
             var size = new Size(_grid.ActualWidth, _grid.ActualHeight);
             var outer = (_dockGuides?.Targets ?? DockGuideGeometry.Create(size.Width, size.Height, GuideMetrics)).Where(target => target.IsOuter && target.Contains(point.X, point.Y)).ToArray();
             var hovered = _tabs.FirstOrDefault(pair => ViewBounds(pair.Value).Contains(point));
@@ -54,12 +96,12 @@ namespace DockPanelSuite.Wpf
             _dockGuides.Update(point, size, bounds, target => target.IsOuter
                 ? AllowsPlacement(item, target.State)
                 : AllowsPlacement(item, groupState) && (target.State == DockState.Document || item.CanDockToSides));
-            if (_dockGuides.IsBlockedTarget(point) || !AllowsPlacement(item, groupState))
+            var targetGuide = _dockGuides.HoveredTarget;
+            if (_dockGuides.IsBlockedTarget(point) || (targetGuide?.IsOuter != true && !AllowsPlacement(item, groupState)))
             {
                 if (_dropPreview != null) _dropPreview.Visibility = Visibility.Collapsed;
                 return null;
             }
-            var targetGuide = _dockGuides.HoveredTarget;
             _dragOuter = targetGuide?.IsOuter == true;
             var direction = targetGuide?.State ?? DockState.Document;
             if (_dropPreview == null)
@@ -98,9 +140,26 @@ namespace DockPanelSuite.Wpf
             bool reorder = before?.Owner == this && Docked(before.State) && !IsDockGuideHit(point);
             ClearDropPreview();
             if (!direction.HasValue) return false;
+            var destination = reorder ? before.State : outer ? direction.Value : (DockState)_tabs[group].Tag;
+            if (!AllowsPlacement(item, destination)) return false;
+            if (item == _paneDrag?.Preview)
+            {
+                if (_paneDrag.Dropped || !IsLoaded) return false;
+                if (!reorder && !outer && direction != DockState.Document &&
+                    (DepthOf(_roots[destination], group) >= 32 || _roots.Values.Sum(NodeCount) + 2 > 1024)) return false;
+                _paneDrag.Dropped = true;
+                item = _paneDrag.Factory();
+                if (item == null) return false;
+                if (item.Owner != null) throw new ArgumentException("The factory must return a new pane.");
+                if (!_paneDrag.Preview.CanDockAsDocument) item.CanDockAsDocument = false;
+                if (!item.CanDockToSides && !reorder && direction != DockState.Document)
+                    throw new InvalidOperationException("The new pane does not allow side docking.");
+                // 注册后直接应用落点，避免在默认区域先显示再搬移导致闪烁及额外激活。
+                RegisterItem(item, destination);
+                _paneDrag.Created = item;
+            }
             if (reorder)
             {
-                if (!AllowsPlacement(item, before.State)) return false;
                 // Floating panes retain their saved group but must first return to its visible dock state.
                 if (item.State != before.State || FindGroup(item) != FindGroup(before)) Dock(item, before);
                 MoveBefore(item, before); Activate(item);
@@ -110,7 +169,7 @@ namespace DockPanelSuite.Wpf
             {
                 var target = group.ItemIds.Select(id => _items.FirstOrDefault(candidate => candidate.Id == id && candidate != item && Docked(candidate.State))).FirstOrDefault(candidate => candidate != null);
                 if (target != null) Dock(item, target, ToPosition(direction.Value));
-                else { Show(item, (DockState)_tabs[group].Tag); FocusContent(item); }
+                else { Show(item, destination); FocusContent(item); }
             }
             return true;
         }
@@ -139,7 +198,10 @@ namespace DockPanelSuite.Wpf
             var state = UpdateDockDrag(item, point);
             if (HeaderItemFromSource(args.OriginalSource as DependencyObject) != null && !IsDockGuideHit(point) && _dropPreview != null)
                 _dropPreview.Visibility = Visibility.Collapsed;
-            args.Effects = state.HasValue ? DragDropEffects.Move : DragDropEffects.None; args.Handled = true;
+            args.Effects = state.HasValue
+                ? (item == _paneDrag?.Preview ? DragDropEffects.Copy : DragDropEffects.Move)
+                : DragDropEffects.None;
+            args.Handled = true;
         }
 
         private DockItem HeaderItemFromSource(DependencyObject source)

@@ -50,6 +50,12 @@ namespace DockPanelSuite.Wpf
 
         private void AddCore(DockItem item, DockState state, GridLength? initialSize)
         {
+            RegisterItem(item, state);
+            ShowCore(item, state, initialSize);
+        }
+
+        private void RegisterItem(DockItem item, DockState state)
+        {
             Dispatcher.VerifyAccess();
             if (item == null) throw new ArgumentNullException(nameof(item));
             ValidateState(state);
@@ -82,7 +88,6 @@ namespace DockPanelSuite.Wpf
             }), true);
             _presenters.Add(item, presenter);
             _items.Add(item);
-            ShowCore(item, state, initialSize);
         }
 
         public void Show(DockItem item, DockState state) => ShowCore(item, state, null);
@@ -146,8 +151,13 @@ namespace DockPanelSuite.Wpf
         {
             Dispatcher.VerifyAccess();
             if (stream == null) throw new ArgumentNullException(nameof(stream));
+            new XmlSerializer(typeof(DockLayout)).Serialize(stream, CaptureLayout());
+        }
+
+        private DockLayout CaptureLayout()
+        {
             CaptureGeometry();
-            var layout = new DockLayout
+            return new DockLayout
             {
                 ActiveId = ActiveItem?.Id,
                 RegionOrder = _regionOrder.ToList(),
@@ -164,7 +174,6 @@ namespace DockPanelSuite.Wpf
                     Width = item.FloatingBounds.Width, Height = item.FloatingBounds.Height
                 }).ToList()
             };
-            new XmlSerializer(typeof(DockLayout)).Serialize(stream, layout);
         }
 
         public void LoadLayout(Stream stream)
@@ -175,8 +184,14 @@ namespace DockPanelSuite.Wpf
             using (var reader = XmlReader.Create(stream, new XmlReaderSettings
             { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null, CloseInput = false, MaxCharactersInDocument = 1000000 }))
                 layout = (DockLayout)new XmlSerializer(typeof(DockLayout)).Deserialize(reader);
+            ValidateLayout(layout);
+            ApplyLayout(layout);
+        }
+
+        private void ValidateLayout(DockLayout layout)
+        {
             // Validate the entire snapshot before modifying the live UI.
-            if ((layout.Version < 1 || layout.Version > 5) || layout.Items == null || layout.SelectedIds == null)
+            if (layout == null || (layout.Version < 1 || layout.Version > DockLayout.CurrentVersion) || layout.Items == null || layout.SelectedIds == null)
                 throw new InvalidDataException("Unsupported or incomplete layout.");
             var ids = new HashSet<string>(StringComparer.Ordinal);
             foreach (var entry in layout.Items)
@@ -202,6 +217,10 @@ namespace DockPanelSuite.Wpf
                 if (item != null && (!AllowsPlacement(item, entry.State) || !AllowsPlacement(item, entry.LastDockState)))
                     throw new InvalidDataException("Layout violates the pane docking policy: " + entry.Id);
             }
+        }
+
+        private void ApplyLayout(DockLayout layout)
+        {
             CloseFloatingWindows();
             _autoHideItem = null;
             _initialSizingApplied = true;
@@ -353,6 +372,9 @@ namespace DockPanelSuite.Wpf
 
         private DockItem GetDraggedItem(DragEventArgs args)
         {
+            if (_paneDrag != null && !_paneDrag.Dropped &&
+                Equals(args.Data.GetData(PaneDragFormat, false), _paneDrag.Preview.Id))
+                return _paneDrag.Preview;
             var item = args.Data.GetData(typeof(DockItem)) as DockItem;
             return item?.Owner == this ? item : null;
         }
@@ -361,22 +383,30 @@ namespace DockPanelSuite.Wpf
         {
             var item = GetDraggedItem(args);
             if (item == null) { ClearDropPreview(); return; }
-            bool dropped = CompleteDockDrag(item, args.GetPosition(_grid), HeaderItemFromSource(args.OriginalSource as DependencyObject));
-            args.Effects = dropped ? DragDropEffects.Move : DragDropEffects.None;
+            var drag = item == _paneDrag?.Preview ? _paneDrag : null;
+            args.Effects = DragDropEffects.None;
             args.Handled = true;
+            try
+            {
+                if (CompleteDockDrag(item, args.GetPosition(_grid), HeaderItemFromSource(args.OriginalSource as DependencyObject)))
+                    args.Effects = drag != null ? DragDropEffects.Copy : DragDropEffects.Move;
+            }
+            catch (Exception error) when (drag != null)
+            {
+                // 不让业务工厂的异常穿过 OLE 回调，在发起拖放的窗口中重新抛出。
+                drag.Error = System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(error);
+                if (drag.Created?.Owner == this) Remove(drag.Created);
+            }
         }
 
         private void RenderFloat(DockItem item)
         {
             if (!_floats.TryGetValue(item, out var window))
             {
-                var bounds = item.FloatingBounds;
-                // Keep restored windows reachable when a monitor has been removed.
-                var area = SystemParameters.WorkArea;
+                var bounds = ReachableFloatingBounds(item.FloatingBounds);
                 window = new DockFloatingWindow(item)
                 {
-                    Left = Math.Max(area.Left, Math.Min(bounds.X, area.Right - Metric("Dps.FloatingMinWidth"))),
-                    Top = Math.Max(area.Top, Math.Min(bounds.Y, area.Bottom - Metric("Dps.FloatingMinHeight"))),
+                    Left = bounds.Left, Top = bounds.Top,
                     Width = bounds.Width, Height = bounds.Height, Owner = Window.GetWindow(this)
                 };
                 ApplyFloatingTheme(window);

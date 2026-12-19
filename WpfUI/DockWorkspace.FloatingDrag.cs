@@ -1,4 +1,5 @@
 using System;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Media;
 
@@ -6,6 +7,41 @@ namespace DockPanelSuite.Wpf
 {
     public sealed partial class DockWorkspace
     {
+        [StructLayout(LayoutKind.Sequential)]
+        private struct MonitorInfo
+        {
+            public int Size;
+            public int Left, Top, Right, Bottom;
+            public int WorkLeft, WorkTop, WorkRight, WorkBottom;
+            public int Flags;
+        }
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr MonitorFromPoint(System.Drawing.Point point, uint flags);
+
+        [DllImport("user32.dll", EntryPoint = "GetMonitorInfoW")]
+        private static extern bool GetMonitorInfo(IntPtr monitor, ref MonitorInfo info);
+
+        private Rect ReachableFloatingBounds(Rect bounds)
+        {
+            // WorkArea 只代表主屏。优先保留副屏位置，原屏缺失时才把窗口移回主屏。
+            var area = SystemParameters.WorkArea;
+            if (!area.Contains(bounds.TopLeft))
+            {
+                var dpi = VisualTreeHelper.GetDpi(this);
+                var origin = new System.Drawing.Point((int)(bounds.Left * dpi.DpiScaleX), (int)(bounds.Top * dpi.DpiScaleY));
+                var monitor = MonitorFromPoint(origin, 0);
+                var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
+                if (monitor != IntPtr.Zero && GetMonitorInfo(monitor, ref info))
+                    area = new Rect(info.WorkLeft / dpi.DpiScaleX, info.WorkTop / dpi.DpiScaleY,
+                        (info.WorkRight - info.WorkLeft) / dpi.DpiScaleX, (info.WorkBottom - info.WorkTop) / dpi.DpiScaleY);
+            }
+            var width = Math.Min(area.Width, Math.Max(bounds.Width, Metric("Dps.FloatingMinWidth")));
+            var height = Math.Min(area.Height, Math.Max(bounds.Height, Metric("Dps.FloatingMinHeight")));
+            return new Rect(Math.Max(area.Left, Math.Min(bounds.Left, area.Right - width)),
+                Math.Max(area.Top, Math.Min(bounds.Top, area.Bottom - height)), width, height);
+        }
+
         private sealed class FloatingDrag
         {
             public DockItem Item;
