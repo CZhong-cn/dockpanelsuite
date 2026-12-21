@@ -190,6 +190,7 @@ namespace DockPanelSuite.Wpf
             }
             var divider = new GridSplitter
             {
+                IsEnabled = !IsSplitterLocked,
                 ResizeDirection = horizontal ? GridResizeDirection.Columns : GridResizeDirection.Rows
             };
             divider.SetResourceReference(StyleProperty, "Dps.Splitter");

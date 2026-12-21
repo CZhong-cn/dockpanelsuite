@@ -354,11 +354,18 @@ namespace DockPanelSuite.Wpf
             header.CommandBindings.Add(new CommandBinding(DockItemHeader.TogglePinCommand,
                 (sender, args) => { ToggleGroupPin(item); args.Handled = true; },
                 (sender, args) => { args.CanExecute = CanTogglePin(item); args.Handled = true; }));
+            // 锁定后保留页签选择和内容交互，不挂载拖动、双击浮动和停靠菜单。
+            if (IsDockPositionLocked)
+            {
+                header.AllowDrop = false;
+                return header;
+            }
             var menu = new ContextMenu();
             menu.Resources.MergedDictionaries.Add(Resources);
             menu.SetResourceReference(StyleProperty, "Dps.Menu");
             foreach (DockState state in new[] { DockState.Document, DockState.Left, DockState.Right, DockState.Top, DockState.Bottom, DockState.Float })
             {
+                if (state == DockState.Float && !AllowFloating) continue;
                 var command = new MenuItem { Header = RegionName(state) };
                 if (IsEdge(state))
                     command.SetBinding(IsEnabledProperty, new System.Windows.Data.Binding(nameof(DockItem.CanDockToSides)) { Source = item });
@@ -390,7 +397,7 @@ namespace DockPanelSuite.Wpf
                 FocusContent(item);
                 if (args.ClickCount == 2)
                 {
-                    if (item.State == DockState.Float) Pin(item); else Float(item);
+                    if (item.State == DockState.Float) Pin(item); else if (AllowFloating) Float(item);
                     args.Handled = true;
                 }
                 else

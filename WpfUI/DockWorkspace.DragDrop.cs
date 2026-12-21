@@ -72,7 +72,7 @@ namespace DockPanelSuite.Wpf
         internal DockState? UpdateDockDrag(DockItem item, Point point)
         {
             Dispatcher.VerifyAccess();
-            if (item == null || (item.Owner != this && item != _paneDrag?.Preview) || _grid == null ||
+            if (IsDockPositionLocked || item == null || (item.Owner != this && item != _paneDrag?.Preview) || _grid == null ||
                 _tabs.Count == 0 || !InsideDockSurface(point)) { ClearDropPreview(); return null; }
             var size = new Size(_grid.ActualWidth, _grid.ActualHeight);
             var outer = (_dockGuides?.Targets ?? DockGuideGeometry.Create(size.Width, size.Height, GuideMetrics)).Where(target => target.IsOuter && target.Contains(point.X, point.Y)).ToArray();

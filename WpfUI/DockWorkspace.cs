@@ -38,6 +38,17 @@ namespace DockPanelSuite.Wpf
             Render();
         }
 
+        /// <summary>创建工作区时设置。只锁定用户调整布局的手势，宿主仍可加载布局。</summary>
+        public bool IsLayoutLocked
+        {
+            get => IsDockPositionLocked && IsSplitterLocked;
+            set { IsDockPositionLocked = value; IsSplitterLocked = value; }
+        }
+        public bool IsDockPositionLocked { get; set; }
+        public bool IsSplitterLocked { get; set; }
+        /// <summary>只控制标题栏的浮动入口，允许宿主将拖动范围限制在当前工作区。</summary>
+        public bool AllowFloating { get; set; } = true;
+
         public ReadOnlyObservableCollection<DockItem> Items { get; }
         /// <summary>Tool regions in their first-use order, from outermost to innermost.</summary>
         public ReadOnlyCollection<DockState> RegionOrder { get; }
@@ -355,6 +366,7 @@ namespace DockPanelSuite.Wpf
             if (!visible) return;
             var splitter = new GridSplitter
             {
+                IsEnabled = !IsSplitterLocked,
                 ResizeDirection = horizontal ? GridResizeDirection.Rows : GridResizeDirection.Columns
             };
             splitter.SetResourceReference(StyleProperty, "Dps.Splitter");
