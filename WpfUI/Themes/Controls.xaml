@@ -216,6 +216,8 @@
     </Setter>
   </Style>
   <Style x:Key="Dps.Splitter" TargetType="GridSplitter">
+    <!-- 外扩的命中区和 Grip 内缩量须精确抵消，避免 125% 缩放下分别取整盖住相邻边框。 -->
+    <Setter Property="UseLayoutRounding" Value="False" />
     <Setter Property="HorizontalAlignment" Value="Stretch" /><Setter Property="VerticalAlignment" Value="Stretch" />
     <Setter Property="ResizeBehavior" Value="PreviousAndNext" /><Setter Property="ShowsPreview" Value="True" />
     <Setter Property="PreviewStyle" Value="{DynamicResource Dps.SplitterPreview}" />
