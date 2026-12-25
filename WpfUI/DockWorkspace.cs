@@ -115,6 +115,7 @@ namespace DockPanelSuite.Wpf
             if (_autoHideItem == item || (state != DockState.Hidden && state != DockState.AutoHide)) _autoHideItem = null;
             foreach (var selection in _selected.Where(pair => pair.Value == item.Id && pair.Key != state).ToArray())
                 _selected.Remove(selection.Key);
+            bool hidingDocument = item.State == DockState.Document && state == DockState.Hidden;
             EnsureItemGroup(item, state);
             item.SetState(state);
             SelectInGroup(item);
@@ -124,8 +125,37 @@ namespace DockPanelSuite.Wpf
                 SetActiveItem(item);
             }
             else if (ActiveItem == item) SetActiveItem(null);
-            Render();
+            if (!hidingDocument || !TryDetachDocumentTab(item)) Render();
             LayoutChanged?.Invoke(this, EventArgs.Empty);
+        }
+
+        private bool TryDetachDocumentTab(DockItem item)
+        {
+            // 同组还有可见文档时只移除当前标签。末页可能引起分屏折叠，仍走完整布局。
+            if (_rendering || _floatingDrag != null || _dragGroup != null) return false;
+            var group = FindGroup(item);
+            if (group == null || !_tabs.TryGetValue(group, out var tabs) || tabs.Items.Count <= 1) return false;
+            var page = tabs.Items.Cast<TabItem>().FirstOrDefault(tab => tab.Tag == item);
+            if (page == null) return false;
+
+            // 与 CreateTabs 一致，关闭选中页后显示组内第一张可见页。
+            // 暂停选择事件，避免关闭后台分屏的标签时抢走活动文档。
+            _rendering = true;
+            try
+            {
+                var selected = tabs.SelectedItem as TabItem;
+                if (selected == null || selected == page)
+                {
+                    selected = tabs.Items.Cast<TabItem>().First(tab => tab != page);
+                    tabs.SelectedItem = selected;
+                }
+                page.Content = null;
+                tabs.Items.Remove(page);
+                group.SelectedId = ((DockItem)selected.Tag).Id;
+                EnsureActiveItem();
+                return true;
+            }
+            finally { _rendering = false; }
         }
 
         public void Show(DockItem item) { RequireItem(item); Show(item, item.LastDockState); }
@@ -148,9 +178,13 @@ namespace DockPanelSuite.Wpf
             CaptureGeometry();
             if (_autoHideItem == item) _autoHideItem = null;
             foreach (var pair in _selected.Where(pair => pair.Value == item.Id).ToArray()) _selected.Remove(pair.Key);
+            // 宿主通常在隐藏后才注销文档。事件重入时状态可能先于视图更新，需确认标签已脱离。
+            bool hiddenDocumentWithPeers = item.State == DockState.Hidden && item.LastDockState == DockState.Document &&
+                FindGroup(item) is DockTabGroup group && _tabs.TryGetValue(group, out var tabs) &&
+                tabs.Items.Count > 0 && tabs.Items.Cast<TabItem>().All(tab => tab.Tag != item);
             RemoveFromGroups(item.Id);
             _items.Remove(item);
-            Render();
+            if (!hiddenDocumentWithPeers) Render();
             _presenters[item].Content = null;
             _presenters.Remove(item);
             item.Owner = null;

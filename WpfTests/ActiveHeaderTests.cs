@@ -117,6 +117,32 @@ namespace DockPanelSuite.Wpf.Tests
         }
 
         [Test]
+        public void ClosingSelectedTabInOtherSplitPreservesActiveEditorAndSavedSelection()
+        {
+            _workspace.Activate(_left); Pump();
+            var left = Page(_left);
+            var remaining = Page(_otherTab);
+            Assert.IsTrue(Page(_right).IsSelected);
+
+            // 右侧虽然有选中的标签，但当前编辑器在左侧，右侧换页不应抢走激活状态。
+            _workspace.Hide(_right); Pump();
+            AssertActive(_left);
+            Assert.AreSame(left, Page(_left));
+            Assert.IsTrue(remaining.IsSelected);
+            using (var snapshot = new MemoryStream())
+            {
+                _workspace.SaveLayout(snapshot);
+                _workspace.Show(_right); Pump();
+                AssertActive(_right);
+                snapshot.Position = 0;
+                _workspace.LoadLayout(snapshot); Pump();
+            }
+            AssertActive(_left);
+            Assert.AreEqual(DockState.Hidden, _right.State);
+            Assert.IsTrue(Page(_otherTab).IsSelected);
+        }
+
+        [Test]
         public void TabSelectionAndKeyboardFocusActivateTheCorrectGroup()
         {
             var right = Page(_right); var other = Page(_otherTab);

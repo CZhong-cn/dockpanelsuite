@@ -403,7 +403,9 @@ Other keys include `Dps.TabControl`, `Dps.TabItem`, `Dps.ToolTabControl`,
 `Dps.ScrollBar`, `Dps.Splitter` and `Dps.Menu`. The opt-in tree, editor and scroll
 viewer styles include themed scrollbars; tree nodes have themed selection,
 expansion arrows and keyboard focus. Long docking titles truncate with a full
-text tooltip, and splitters highlight on hover or keyboard focus.
+text tooltip. Splitters highlight while hovered or dragged. After a drag the
+highlight follows the pointer, even if the splitter retains keyboard focus.
+Keyboard navigation uses the system focus indicator.
 
 `DockItem.IsActive` is a read-only, notifying property that follows
 `Workspace.ActiveItem`. Content keyboard/mouse focus, selecting or clicking a tab

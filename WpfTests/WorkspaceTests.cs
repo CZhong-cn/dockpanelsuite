@@ -279,6 +279,55 @@ namespace DockPanelSuite.Wpf.Tests
         }
 
         [Test]
+        public void ClosingDocumentTabsKeepsOtherPanesMountedAndSelectionValid()
+        {
+            var background = new DockItem("background", "Background", new TextBox());
+            var active = new DockItem("active", "Active", new TextBox());
+            var viewer = new Border();
+            var side = new DockItem("viewer", "Viewer", viewer);
+            _workspace.Add(background);
+            _workspace.Add(active);
+            _workspace.Add(side, DockState.Right);
+            ShowHost();
+            _workspace.Activate(active); Pump();
+            TabControl Documents() => Descendants<TabControl>(_workspace).Single(t => Equals(t.Tag, DockState.Document));
+            var tabs = Documents();
+            Assert.IsTrue(viewer.IsLoaded);
+            int unloads = 0;
+            viewer.Unloaded += (sender, args) => unloads++;
+
+            // 先由关闭按钮隐藏页，再由宿主移除文档。两步都不能重新挂载旁边的图像窗。
+            void Close(DockItem item, DockItem expected)
+            {
+                _workspace.Hide(item); Pump();
+                Assert.AreEqual(DockState.Hidden, item.State);
+                Assert.IsFalse(tabs.Items.Cast<TabItem>().Any(tab => tab.Tag == item));
+                _workspace.Remove(item); Pump();
+                Assert.IsFalse(_workspace.Items.Contains(item));
+                Assert.AreSame(tabs, Documents());
+                Assert.AreEqual(0, unloads);
+                Assert.AreSame(expected, ((TabItem)tabs.SelectedItem).Tag);
+                Assert.AreSame(expected, _workspace.ActiveItem);
+            }
+
+            EventHandler<DockItemClosingEventArgs> cancel = (sender, args) => args.Cancel = true;
+            _workspace.ItemClosing += cancel;
+            _workspace.Hide(active); Pump();
+            _workspace.ItemClosing -= cancel;
+            Assert.AreSame(active, _workspace.ActiveItem);
+            Assert.AreEqual(3, tabs.Items.Count);
+            Close(background, active);
+            Close(active, _item);
+
+            // 最后一页允许重新布局，隐藏后仍可恢复原来的编辑内容。
+            _workspace.Hide(_item); Pump();
+            Assert.AreSame(side, _workspace.ActiveItem);
+            _workspace.Show(_item); Pump();
+            Assert.AreSame(_item, ((TabItem)Documents().SelectedItem).Tag);
+            Assert.AreEqual("keep me", ((TextBox)_item.Content).Text);
+        }
+
+        [Test]
         public void CancelableClosingAndActiveItemNotificationsWork()
         {
             var second = new DockItem("second", "Second", new Button());

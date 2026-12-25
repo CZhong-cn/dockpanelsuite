@@ -11,12 +11,14 @@
     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RepeatButton"><Border Background="Transparent" /></ControlTemplate></Setter.Value></Setter>
   </Style>
   <Style x:Key="Dps.ScrollBar" TargetType="ScrollBar">
+    <!-- 清除系统主题的 17 DIP 最小尺寸，双向轨道均按 12 DIP 命中。 -->
+    <Setter Property="OverridesDefaultStyle" Value="True"/>
     <Setter Property="Width" Value="12" />
-    <Setter Property="Background" Value="{DynamicResource Dps.Surface}" />
+    <Setter Property="Background" Value="Transparent" />
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="ScrollBar">
-          <Grid Background="{TemplateBinding Background}">
+          <Grid x:Name="Rail" Background="{TemplateBinding Background}">
             <Track x:Name="PART_Track" Orientation="{TemplateBinding Orientation}" IsDirectionReversed="True"
                    Minimum="{TemplateBinding Minimum}" Maximum="{TemplateBinding Maximum}" ViewportSize="{TemplateBinding ViewportSize}"
                    Value="{Binding Value, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
@@ -38,6 +40,14 @@
             </Track>
           </Grid>
           <ControlTemplate.Triggers>
+            <!-- 透明轨道仍可命中，拖动或按住翻页时即使指针越界也保持可见。 -->
+            <MultiTrigger>
+              <MultiTrigger.Conditions>
+                <Condition Property="IsMouseOver" Value="False"/>
+                <Condition Property="IsMouseCaptureWithin" Value="False"/>
+              </MultiTrigger.Conditions>
+              <Setter TargetName="Rail" Property="Opacity" Value="0"/>
+            </MultiTrigger>
             <Trigger Property="Orientation" Value="Horizontal">
               <Setter Property="Width" Value="Auto" /><Setter Property="Height" Value="12" />
               <Setter TargetName="PART_Track" Property="IsDirectionReversed" Value="False" />
@@ -53,7 +63,11 @@
     </Setter>
   </Style>
   <Style x:Key="Dps.ScrollViewer" TargetType="ScrollViewer">
-    <Style.Resources><Style TargetType="ScrollBar" BasedOn="{StaticResource Dps.ScrollBar}" /></Style.Resources>
+    <Style.Resources>
+      <!-- 双向溢出时系统模板在交角使用 ControlBrush，仅在此滚动区内消除浅色方块。 -->
+      <SolidColorBrush x:Key="{x:Static SystemColors.ControlBrushKey}" Color="Transparent"/>
+      <Style TargetType="ScrollBar" BasedOn="{StaticResource Dps.ScrollBar}"/>
+    </Style.Resources>
   </Style>
   <Style x:Key="Dps.TabControl" TargetType="TabControl">
     <Style.Resources><Style TargetType="ScrollBar" BasedOn="{StaticResource Dps.ScrollBar}" /></Style.Resources>
@@ -226,7 +240,8 @@
     <Setter Property="Padding" Value="{DynamicResource Dps.SplitterVerticalInset}" />
     <Setter Property="Panel.ZIndex" Value="5" />
     <Setter Property="Focusable" Value="True" />
-    <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+    <!-- 仅键盘导航显示焦点框，鼠标拖动留下的焦点不再维持分隔条高亮。 -->
+    <Setter Property="FocusVisualStyle" Value="{DynamicResource {x:Static SystemParameters.FocusVisualStyleKey}}" />
     <Setter Property="KeyboardNavigation.TabNavigation" Value="None" />
     <Setter Property="Template">
       <Setter.Value>
@@ -243,7 +258,7 @@
         <Setter Property="Padding" Value="{DynamicResource Dps.SplitterHorizontalInset}" />
       </Trigger>
       <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource Dps.Accent}" /></Trigger>
-      <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter Property="Background" Value="{DynamicResource Dps.Accent}" /></Trigger>
+      <Trigger Property="IsDragging" Value="True"><Setter Property="Background" Value="{DynamicResource Dps.Accent}" /></Trigger>
     </Style.Triggers>
   </Style>
   <Style x:Key="Dps.TreeViewItem" TargetType="TreeViewItem">
