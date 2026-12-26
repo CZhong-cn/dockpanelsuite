@@ -20,7 +20,7 @@ namespace DockPanelSuite.Wpf
 
         public static readonly DependencyProperty ThemeProperty = DependencyProperty.Register(
             nameof(Theme), typeof(DockTheme), typeof(DockWorkspace),
-            new PropertyMetadata(DockTheme.Light, (sender, args) => ((DockWorkspace)sender).ApplyTheme()),
+            new PropertyMetadata(DockTheme.Light, (sender, args) => ((DockWorkspace)sender).ApplyTheme((DockTheme)args.OldValue)),
             value => Enum.IsDefined(typeof(DockTheme), value));
 
         public static readonly DependencyProperty IsCtrlWEnabledProperty = DependencyProperty.Register(
@@ -52,7 +52,7 @@ namespace DockPanelSuite.Wpf
             };
         }
 
-        private void ApplyTheme()
+        private void ApplyTheme(DockTheme? previous = null)
         {
             var palette = DockThemeResources.Create(Theme);
             if (_themeResources == null)
@@ -64,12 +64,19 @@ namespace DockPanelSuite.Wpf
             {
                 // 保留共享字典身份，使浮窗、菜单和已展开面板同步更新。
                 // 紧凑主题还覆盖度量；替换合并字典，避免切回其它主题后残留尺寸。
-                _themeResources.MergedDictionaries.Clear();
-                foreach (var dictionary in palette.MergedDictionaries)
-                    _themeResources.MergedDictionaries.Add(dictionary);
+                // 深浅紧凑主题只换色，避免重建页签、浮窗和工具面板模板。
+                if (!IsCompact(previous) || !IsCompact(Theme))
+                {
+                    _themeResources.MergedDictionaries.Clear();
+                    foreach (var dictionary in palette.MergedDictionaries)
+                        _themeResources.MergedDictionaries.Add(dictionary);
+                }
                 foreach (System.Collections.DictionaryEntry entry in palette) _themeResources[entry.Key] = entry.Value;
             }
         }
+
+        private static bool IsCompact(DockTheme? theme) =>
+            theme == DockTheme.GreenDark || theme == DockTheme.GreenLight;
 
         private void ApplyFloatingTheme(Window window)
         {
