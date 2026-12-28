@@ -16,7 +16,7 @@ namespace DockPanelSuite.Wpf
         private Border _dropPreview;
         private DockItem _autoHideItem;
         private Window _inputOwner;
-        private readonly List<FrameworkElement> _rails = new List<FrameworkElement>();
+        private readonly List<StackPanel> _rails = new List<StackPanel>();
 
         public static readonly DependencyProperty ThemeProperty = DependencyProperty.Register(
             nameof(Theme), typeof(DockTheme), typeof(DockWorkspace),
@@ -112,10 +112,17 @@ namespace DockPanelSuite.Wpf
         {
             RequireItem(item);
             if (item.State != DockState.AutoHide) throw new ArgumentException("The item is not auto-hidden.", nameof(item));
-            CaptureGeometry();
             _autoHideItem = item;
             SetActiveItem(item);
-            Render();
+            if (_autoHideItem != item) return; // 宿主可能在激活事件中关闭或切换了面板。
+            if (_updateDepth != 0 || _rendering) _renderPending = true;
+            else
+            {
+                _rendering = true;
+                try { SyncFlyout(item); }
+                finally { _rendering = false; }
+                if (_renderPending) Render();
+            }
             if (focusContent) FocusContent(item);
         }
 
@@ -140,7 +147,7 @@ namespace DockPanelSuite.Wpf
 
         private bool TryActivateMountedItem(DockItem item)
         {
-            if (_rendering) return false;
+            if (_rendering || _updateDepth != 0) return false;
             bool hasTab = TryGetDockedTabs(item, out var tabs, out var page) && page != null;
             if (!hasTab && (item.State != DockState.Float || !_floats.TryGetValue(item, out var window) ||
                 !window.IsVisible || !(window.Content is System.Windows.Controls.DockPanel frame) ||
@@ -163,14 +170,22 @@ namespace DockPanelSuite.Wpf
             // 分屏中已选中的标签和浮窗不会触发标签选择事件，仍须同步全局活动项。
             _selected[item.State] = item.Id;
             SetActiveItem(item);
-            LayoutChanged?.Invoke(this, EventArgs.Empty);
+            NotifyLayoutChanged();
             return true;
         }
 
         public void SelectTab(DockItem item)
         {
             RequireItem(item);
-            if (TryGetDockedTabs(item, out var tabs, out var page)) tabs.SelectedItem = page;
+            if (_updateDepth > 0 && Docked(item.State))
+            {
+                SelectInGroup(item);
+                _selected[item.State] = item.Id;
+                SetActiveItem(item);
+                Render();
+                NotifyLayoutChanged();
+            }
+            else if (TryGetDockedTabs(item, out var tabs, out var page)) tabs.SelectedItem = page;
         }
 
         private bool TryGetDockedTabs(DockItem item, out TabControl tabs, out TabItem page)
@@ -202,7 +217,8 @@ namespace DockPanelSuite.Wpf
             if (!Docked(item.State) || item.State != before.State) throw new ArgumentException("Items must share a visible dock region.", nameof(before));
             VerifyPlacementAllowed(item, item.State);
             CaptureGeometry();
-            bool preserveSelection = FindGroup(item)?.SelectedId == item.Id || ActiveItem == item;
+            var sourceGroup = FindGroup(item);
+            bool preserveSelection = sourceGroup?.SelectedId == item.Id || ActiveItem == item;
             var group = FindGroup(before);
             if (group != null)
             {
@@ -213,8 +229,8 @@ namespace DockPanelSuite.Wpf
             }
             int source = _items.IndexOf(item), target = _items.IndexOf(before);
             _items.Move(source, target - (source < target ? 1 : 0));
-            Render();
-            LayoutChanged?.Invoke(this, EventArgs.Empty);
+            if (item.State != DockState.Document || sourceGroup != group || !TryUpdateDocumentGroup(item)) Render();
+            NotifyLayoutChanged();
         }
 
         private bool CanHide(DockItem item)
@@ -232,7 +248,7 @@ namespace DockPanelSuite.Wpf
             ActiveItem = item;
             previous?.SetActive(false);
             item?.SetActive(true);
-            ActiveItemChanged?.Invoke(this, EventArgs.Empty);
+            if (_updateDepth == 0 && !_endingUpdate) ActiveItemChanged?.Invoke(this, EventArgs.Empty);
         }
 
         private DockItem _pendingFocusItem;
@@ -301,7 +317,9 @@ namespace DockPanelSuite.Wpf
             else if (TryHandleCloseShortcut(args.Key, modifiers)) args.Handled = true;
             else if (args.Key == Key.Escape && _autoHideItem != null)
             {
-                DismissAutoHide(); args.Handled = true;
+                if (_flyoutGrip?.IsDragging == true) _flyoutGrip.CancelDrag();
+                else DismissAutoHide();
+                args.Handled = true;
             }
         }
 
@@ -344,10 +362,6 @@ namespace DockPanelSuite.Wpf
             }
             Grid.SetRow(_grid, 1); Grid.SetColumn(_grid, 1);
             _surface.Children.Add(_grid);
-            _rails.Clear();
-            AddRail(DockState.Left, 1, 0); AddRail(DockState.Right, 1, 2);
-            AddRail(DockState.Top, 0, 1); AddRail(DockState.Bottom, 2, 1);
-            if (_autoHideItem != null && _autoHideItem.Owner == this && _autoHideItem.State == DockState.AutoHide) BuildFlyout(_autoHideItem);
             Content = _surface;
         }
 
@@ -370,27 +384,16 @@ namespace DockPanelSuite.Wpf
             var menu = new ContextMenu();
             menu.Resources.MergedDictionaries.Add(Resources);
             menu.SetResourceReference(StyleProperty, "Dps.Menu");
-            foreach (DockState state in new[] { DockState.Document, DockState.Left, DockState.Right, DockState.Top, DockState.Bottom, DockState.Float })
+            // 禁止浮动的宿主在打开菜单前也需要枚举可用命令。
+            if (!AllowFloating) PopulateMenu(menu, header, item);
+            else
             {
-                if (state == DockState.Float && !AllowFloating) continue;
-                var command = new MenuItem { Header = RegionName(state) };
-                if (IsEdge(state))
-                    command.SetBinding(IsEnabledProperty, new System.Windows.Data.Binding(nameof(DockItem.CanDockToSides)) { Source = item });
-                if (state == DockState.Document)
-                    command.SetBinding(IsEnabledProperty, new System.Windows.Data.Binding(nameof(DockItem.CanDockAsDocument)) { Source = item });
-                command.Click += (sender, args) => Show(item, state);
-                menu.Items.Add(command);
-            }
-            if (Docked(item.LastDockState) && (item.CanAutoHide || item.State == DockState.AutoHide))
-            {
-                menu.Items.Add(new Separator());
-                var pin = new MenuItem
+                void OnOpened(object sender, RoutedEventArgs args)
                 {
-                    Header = item.State == DockState.AutoHide ? "固定整组 / Pin group" : "自动隐藏整组 / Auto-hide group",
-                    Command = DockItemHeader.TogglePinCommand,
-                    CommandTarget = header
-                };
-                menu.Items.Add(pin);
+                    menu.Opened -= OnOpened;
+                    PopulateMenu(menu, header, item);
+                }
+                menu.Opened += OnOpened;
             }
             header.ContextMenu = menu;
             header.SetValue(DockHeaderItemProperty, item);
@@ -441,6 +444,32 @@ namespace DockPanelSuite.Wpf
                 finally { ClearDropPreview(); }
             };
             return header;
+        }
+
+        private void PopulateMenu(ContextMenu menu, DockItemHeader header, DockItem item)
+        {
+            foreach (DockState state in new[] { DockState.Document, DockState.Left, DockState.Right, DockState.Top, DockState.Bottom, DockState.Float })
+            {
+                if (state == DockState.Float && !AllowFloating) continue;
+                var command = new MenuItem { Header = RegionName(state) };
+                if (IsEdge(state))
+                    command.SetBinding(IsEnabledProperty, new System.Windows.Data.Binding(nameof(DockItem.CanDockToSides)) { Source = item });
+                if (state == DockState.Document)
+                    command.SetBinding(IsEnabledProperty, new System.Windows.Data.Binding(nameof(DockItem.CanDockAsDocument)) { Source = item });
+                command.Click += (sender, args) => Show(item, state);
+                menu.Items.Add(command);
+            }
+            if (Docked(item.LastDockState) && (item.CanAutoHide || item.State == DockState.AutoHide))
+            {
+                menu.Items.Add(new Separator());
+                var pin = new MenuItem
+                {
+                    Header = item.State == DockState.AutoHide ? "固定整组 / Pin group" : "自动隐藏整组 / Auto-hide group",
+                    Command = DockItemHeader.TogglePinCommand,
+                    CommandTarget = header
+                };
+                menu.Items.Add(pin);
+            }
         }
 
         private static string RegionName(DockState state)

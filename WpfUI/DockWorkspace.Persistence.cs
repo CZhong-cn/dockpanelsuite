@@ -77,13 +77,13 @@ namespace DockPanelSuite.Wpf
             if (layout.Version < 3)
                 foreach (var id in layout.SelectedIds)
                 {
-                    var item = _items.FirstOrDefault(candidate => candidate.Id == id);
+                    var item = ItemById(id);
                     if (item != null && Docked(item.State)) SelectInGroup(item);
                 }
             foreach (var group in _roots.Values.SelectMany(Groups))
             {
-                var item = _items.FirstOrDefault(candidate => candidate.Id == group.SelectedId && Docked(candidate.State));
-                if (item != null) _selected[item.State] = item.Id;
+                var item = ItemById(group.SelectedId);
+                if (item != null && Docked(item.State)) _selected[item.State] = item.Id;
             }
         }
     }

@@ -71,6 +71,30 @@ a pane title redocks; releasing elsewhere keeps the pane floating. Escape cancel
 the move and restores the original position. Pin/close buttons remain interactive,
 and pane docking restrictions still apply.
 
+## Updating an existing workspace
+
+Use `BeginUpdate()` and `EndUpdate()` on the UI thread to initialize several panes
+or apply a saved layout in one pass. Always pair the calls in a `try/finally`.
+
+```csharp
+Workspace.BeginUpdate();
+try
+{
+    Workspace.Add(editor);
+    Workspace.Add(tool, DockState.Left, 300);
+    Workspace.Activate(editor);
+}
+finally { Workspace.EndUpdate(); }
+```
+
+Item state changes immediately. The outermost `EndUpdate()` synchronizes the
+views, raises `ActiveItemChanged` if the final selection changed and coalesces
+layout notifications. It does not roll back earlier changes on failure.
+Ordinary tab changes retain unrelated panes and floating content. Moving a pane
+between parents or restoring a saved layout can still unload its content.
+Header menus populate built-in commands on first opening. Hosts that disable
+floating at construction can still enumerate those commands before opening.
+
 ## Initial edge-region sizes
 
 `Add` has two sizing overloads. An `int` sets an initial width for Left/Right or
@@ -216,9 +240,22 @@ independent. Closing a tab only hides that item and respects `CanClose` and
 `ItemClosing`; a later group pin does not reopen closed tabs. Hidden and floating
 group members are also left alone by group auto-hide.
 
-Rail labels retain their group order, and an expanded flyout keeps the same
-bottom tab switcher. Layout snapshots preserve group membership, selection,
-auto-hide state and the original split position; flyouts restore collapsed.
+Rail labels retain their group order and switch the expanded flyout's content.
+The bottom tab strip returns when a multi-tab group is pinned. Layout snapshots
+preserve group membership, selection, auto-hide state and the original split
+position. Flyouts restore collapsed.
+
+Drag the inside edge of an expanded flyout to resize it. Left and right flyouts
+change width, top and bottom flyouts change height. Escape cancels the current
+drag. `IsSplitterLocked` disables resizing. The grip uses `Dps.FlyoutSplitter`
+and the same hit area and accent color as ordinary splitters. The available
+surface limits the size even when smaller than the theme's flyout minimum.
+
+When the flyout owns the edge, its size follows the saved region through
+collapse, reopening and pinning. A flyout sharing an edge with a pinned pane
+or representing a document remembers a separate size on that rail until the
+rail is removed or a layout is restored. This keeps the pinned pane unchanged.
+
 The existing `AutoHide(item)` and `Pin(item)` APIs continue to affect only one
 item. Use `AutoHideGroup` and `PinGroup` for the caption behavior.
 

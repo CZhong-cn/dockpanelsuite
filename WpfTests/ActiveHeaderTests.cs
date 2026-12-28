@@ -193,8 +193,7 @@ namespace DockPanelSuite.Wpf.Tests
             header = Find<DockItemHeader>(floating).Single();
             Assert.AreEqual(BrushColor("Dps.Header"), ColorOf(header.Background));
             _workspace.AutoHideGroup(_solution); _workspace.OpenAutoHide(_output); Pump();
-            var flyout = Tools(DockState.AutoHide);
-            AssertActive(_output); AssertCaption(flyout, true); AssertTab(Page(_output), true);
+            AssertActive(_output); AssertActiveFlyout(_output);
             _workspace.DismissAutoHide(); Pump();
             Assert.IsFalse(_output.IsActive); Assert.IsFalse(_solution.IsActive);
             Assert.AreEqual(1, _workspace.Items.Count(item => item.IsActive));
@@ -243,10 +242,11 @@ namespace DockPanelSuite.Wpf.Tests
                 var header = Find<DockItemHeader>(window).Single();
                 Assert.AreEqual(BrushColor("Dps.ActiveCaptionBackground"), ColorOf(header.Background));
             }
+            else if (state == DockState.AutoHide) AssertActiveFlyout(item);
             else
             {
                 AssertTab(Page(item), true);
-                if (state != DockState.Document) AssertCaption(Tools(state == DockState.AutoHide ? DockState.AutoHide : DockState.Right), true);
+                if (state != DockState.Document) AssertCaption(Tools(state), true);
             }
             Assert.AreSame(surface, item.Content);
         }
@@ -281,6 +281,18 @@ namespace DockPanelSuite.Wpf.Tests
             Assert.AreEqual(BrushColor(prefix + "Background"), ColorOf(TabFrame(page).Background));
             Assert.AreEqual(BrushColor(prefix + "Foreground"), ColorOf(page.Foreground));
             Assert.AreEqual(BrushColor(prefix + "Border"), ColorOf(TabFrame(page).BorderBrush));
+        }
+        private void AssertActiveFlyout(DockItem item)
+        {
+            var flyout = Tools(DockState.AutoHide);
+            Assert.AreSame(item, ((TabItem)flyout.SelectedItem).Tag);
+            AssertCaption(flyout, true);
+            var button = Find<Button>(_workspace).Single(candidate => candidate.Tag == item);
+            Assert.IsTrue(button.IsVisible);
+            var frame = (Border)button.Template.FindName("Frame", button);
+            Assert.AreEqual(BrushColor("Dps.Selected"), ColorOf(frame.Background));
+            Assert.AreEqual(BrushColor("Dps.Accent"), ColorOf(button.Foreground));
+            Assert.AreEqual(BrushColor("Dps.Accent"), ColorOf(frame.BorderBrush));
         }
         private void AssertCaption(TabControl tools, bool active)
         {

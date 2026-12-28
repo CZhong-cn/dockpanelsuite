@@ -3,8 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
-using System.Windows.Data;
 
 namespace DockPanelSuite.Wpf
 {
@@ -51,7 +49,7 @@ namespace DockPanelSuite.Wpf
             _autoHideItem = null;
             SetActiveItem(item);
             Render(); FocusContent(item);
-            LayoutChanged?.Invoke(this, EventArgs.Empty);
+            NotifyLayoutChanged();
         }
 
         private static int NodeCount(DockLayoutNode node) => node is DockSplit split ? 1 + NodeCount(split.First) + NodeCount(split.Second) : 1;
@@ -136,36 +134,48 @@ namespace DockPanelSuite.Wpf
             return root;
         }
 
-        private void AddZone(DockState state, RegionArea area)
+        private void AddZone(DockState state, RegionArea area, Dictionary<FrameworkElement, DockLayoutNode> unused)
         {
-            int row = area.Row, column = area.Column;
-            bool visible = state == DockState.Document || _items.Any(item => item.State == state);
-            if (!visible)
+            if (state == DockState.Document) DefaultGroup(state);
+            var view = _roots.TryGetValue(state, out var root) ? RenderNode(root, state, unused) : null;
+            if (state != DockState.Document) SyncEdge(state, area, view != null);
+            else if (view == null)
             {
-                if (state == DockState.Left || state == DockState.Right) _grid.ColumnDefinitions[column].Width = new GridLength(0);
-                else _grid.RowDefinitions[row].Height = new GridLength(0);
-                return;
+                view = SyncTabs(DefaultGroup(state), state, new List<DockItem>());
+                unused.Remove(view);
             }
-            DefaultGroup(state);
-            if (state == DockState.Left || state == DockState.Right) _grid.ColumnDefinitions[column].SetResourceReference(ColumnDefinition.MinWidthProperty, "Dps.PaneMinWidth");
-            else if (state != DockState.Document) _grid.RowDefinitions[row].SetResourceReference(RowDefinition.MinHeightProperty, "Dps.PaneMinHeight");
-            var view = RenderNode(_roots[state], state, true);
-            Place(view, area);
+            if (view != null) Place(_grid, view, area);
         }
 
-        private FrameworkElement RenderNode(DockLayoutNode node, DockState state, bool allowEmpty = false)
+        private FrameworkElement RenderNode(DockLayoutNode node, DockState state, Dictionary<FrameworkElement, DockLayoutNode> unused)
         {
             if (node is DockTabGroup group)
             {
-                var items = group.ItemIds.Select(id => _items.FirstOrDefault(item => item.Id == id && item.State == state)).Where(item => item != null).ToList();
-                return items.Count == 0 && !allowEmpty ? null : CreateTabs(group, state, items);
+                var items = GroupItems(group).Where(item => item.State == state).ToList();
+                if (items.Count == 0) return null;
+                var tabs = SyncTabs(group, state, items);
+                unused.Remove(tabs);
+                return tabs;
             }
             var split = (DockSplit)node;
-            var first = RenderNode(split.First, state);
-            var second = RenderNode(split.Second, state);
-            if (first == null && second == null) return allowEmpty ? CreateTabs(Groups(node).First(), state, new List<DockItem>()) : null;
+            var first = RenderNode(split.First, state, unused);
+            var second = RenderNode(split.Second, state, unused);
             if (first == null) return second;
             if (second == null) return first;
+            if (!_splitViews.TryGetValue(split, out var grid))
+            {
+                grid = CreateSplitView(split);
+                _splitViews.Add(split, grid);
+            }
+            unused.Remove(grid);
+            Place(grid, first, new RegionArea());
+            Place(grid, second, split.Orientation == DockSplitOrientation.Horizontal
+                ? new RegionArea { Column = 2 } : new RegionArea { Row = 2 });
+            return grid;
+        }
+
+        private Grid CreateSplitView(DockSplit split)
+        {
             bool horizontal = split.Orientation == DockSplitOrientation.Horizontal;
             var grid = new Grid { Tag = split };
             if (horizontal)
@@ -176,7 +186,6 @@ namespace DockPanelSuite.Wpf
                 grid.ColumnDefinitions[1].SetResourceReference(ColumnDefinition.WidthProperty, "Dps.SplitterLength");
                 grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1 - split.Ratio, GridUnitType.Star) });
                 grid.ColumnDefinitions[2].SetResourceReference(ColumnDefinition.MinWidthProperty, "Dps.PaneMinWidth");
-                Grid.SetColumn(second, 2);
             }
             else
             {
@@ -186,19 +195,10 @@ namespace DockPanelSuite.Wpf
                 grid.RowDefinitions[1].SetResourceReference(RowDefinition.HeightProperty, "Dps.SplitterLength");
                 grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1 - split.Ratio, GridUnitType.Star) });
                 grid.RowDefinitions[2].SetResourceReference(RowDefinition.MinHeightProperty, "Dps.PaneMinHeight");
-                Grid.SetRow(second, 2);
             }
-            var divider = new GridSplitter
-            {
-                IsEnabled = !IsSplitterLocked,
-                ResizeDirection = horizontal ? GridResizeDirection.Columns : GridResizeDirection.Rows
-            };
-            divider.SetResourceReference(StyleProperty, "Dps.Splitter");
-            System.Windows.Automation.AutomationProperties.SetName(divider, horizontal ? "调整左右分组 / Resize columns" : "调整上下分组 / Resize rows");
+            var divider = CreateSplitter(!horizontal, horizontal ? "调整左右分组 / Resize columns" : "调整上下分组 / Resize rows");
             if (horizontal) Grid.SetColumn(divider, 1); else Grid.SetRow(divider, 1);
-            divider.DragCompleted += (sender, args) => { CaptureGeometry(); LayoutChanged?.Invoke(this, EventArgs.Empty); };
-            grid.Children.Add(first); grid.Children.Add(divider); grid.Children.Add(second);
-            _splitViews.Add(split, grid);
+            grid.Children.Add(divider);
             return grid;
         }
 

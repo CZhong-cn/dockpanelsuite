@@ -125,7 +125,7 @@ namespace DockPanelSuite.Wpf
                 if (!_rendering)
                 {
                     CaptureGeometry();
-                    if (drag.Moving) LayoutChanged?.Invoke(this, EventArgs.Empty);
+                    if (drag.Moving) NotifyLayoutChanged();
                 }
             }
         }

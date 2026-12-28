@@ -19,6 +19,7 @@ namespace DockPanelSuite.Wpf
     public sealed partial class DockWorkspace : UserControl
     {
         private readonly ObservableCollection<DockItem> _items = new ObservableCollection<DockItem>();
+        private readonly Dictionary<string, DockItem> _itemsById = new Dictionary<string, DockItem>(StringComparer.Ordinal);
         private readonly Dictionary<DockItem, ContentPresenter> _presenters = new Dictionary<DockItem, ContentPresenter>();
         private readonly Dictionary<DockItem, Window> _floats = new Dictionary<DockItem, Window>();
         private readonly Dictionary<DockState, string> _selected = new Dictionary<DockState, string>();
@@ -33,6 +34,7 @@ namespace DockPanelSuite.Wpf
             Items = new ReadOnlyObservableCollection<DockItem>(_items);
             RegionOrder = _regionOrder.AsReadOnly();
             InitializeInteraction();
+            InitializeSurface();
             Loaded += (sender, args) => Render();
             Unloaded += (sender, args) => { ClearDropPreview(); DismissAutoHide(); CloseFloatingWindows(); };
             Render();
@@ -45,7 +47,19 @@ namespace DockPanelSuite.Wpf
             set { IsDockPositionLocked = value; IsSplitterLocked = value; }
         }
         public bool IsDockPositionLocked { get; set; }
-        public bool IsSplitterLocked { get; set; }
+        private bool _splitterLocked;
+        public bool IsSplitterLocked
+        {
+            get => _splitterLocked;
+            set
+            {
+                _splitterLocked = value;
+                foreach (var divider in _dividers.Values) divider.IsEnabled = !value;
+                foreach (var grid in _splitViews.Values)
+                    foreach (var divider in grid.Children.OfType<GridSplitter>()) divider.IsEnabled = !value;
+                if (_flyoutGrip != null) _flyoutGrip.IsEnabled = !value;
+            }
+        }
         /// <summary>只控制标题栏的浮动入口，允许宿主将拖动范围限制在当前工作区。</summary>
         public bool AllowFloating { get; set; } = true;
 
@@ -73,7 +87,7 @@ namespace DockPanelSuite.Wpf
             VerifyPlacementAllowed(item, state);
             if (state == DockState.AutoHide && !Docked(item.LastDockState))
                 throw new ArgumentException("Auto-hide requires a tool-pane edge.", nameof(state));
-            if (item.Owner != null || _items.Any(other => other.Id == item.Id))
+            if (item.Owner != null || _itemsById.ContainsKey(item.Id))
                 throw new ArgumentException("The item is already owned or its ID is duplicated.", nameof(item));
             if (item.Content is DependencyObject dependency && dependency.Dispatcher != Dispatcher)
                 throw new ArgumentException("Content must share the workspace dispatcher.", nameof(item));
@@ -98,6 +112,7 @@ namespace DockPanelSuite.Wpf
                     presenter.Focus();
             }), true);
             _presenters.Add(item, presenter);
+            _itemsById.Add(item.Id, item);
             _items.Add(item);
         }
 
@@ -111,11 +126,12 @@ namespace DockPanelSuite.Wpf
             if (state == DockState.AutoHide && !Docked(item.LastDockState))
                 throw new ArgumentException("Auto-hide requires a tool pane with a dock edge.", nameof(state));
             CaptureGeometry();
+            bool localDocument = (state == DockState.Document && (item.State == DockState.Document || item.State == DockState.Hidden)) ||
+                (state == DockState.Hidden && item.State == DockState.Document);
             if (initialSize.HasValue) SetInitialRegionSize(state, initialSize.Value);
             if (_autoHideItem == item || (state != DockState.Hidden && state != DockState.AutoHide)) _autoHideItem = null;
             foreach (var selection in _selected.Where(pair => pair.Value == item.Id && pair.Key != state).ToArray())
                 _selected.Remove(selection.Key);
-            bool hidingDocument = item.State == DockState.Document && state == DockState.Hidden;
             EnsureItemGroup(item, state);
             item.SetState(state);
             SelectInGroup(item);
@@ -125,37 +141,8 @@ namespace DockPanelSuite.Wpf
                 SetActiveItem(item);
             }
             else if (ActiveItem == item) SetActiveItem(null);
-            if (!hidingDocument || !TryDetachDocumentTab(item)) Render();
-            LayoutChanged?.Invoke(this, EventArgs.Empty);
-        }
-
-        private bool TryDetachDocumentTab(DockItem item)
-        {
-            // 同组还有可见文档时只移除当前标签。末页可能引起分屏折叠，仍走完整布局。
-            if (_rendering || _floatingDrag != null || _dragGroup != null) return false;
-            var group = FindGroup(item);
-            if (group == null || !_tabs.TryGetValue(group, out var tabs) || tabs.Items.Count <= 1) return false;
-            var page = tabs.Items.Cast<TabItem>().FirstOrDefault(tab => tab.Tag == item);
-            if (page == null) return false;
-
-            // 与 CreateTabs 一致，关闭选中页后显示组内第一张可见页。
-            // 暂停选择事件，避免关闭后台分屏的标签时抢走活动文档。
-            _rendering = true;
-            try
-            {
-                var selected = tabs.SelectedItem as TabItem;
-                if (selected == null || selected == page)
-                {
-                    selected = tabs.Items.Cast<TabItem>().First(tab => tab != page);
-                    tabs.SelectedItem = selected;
-                }
-                page.Content = null;
-                tabs.Items.Remove(page);
-                group.SelectedId = ((DockItem)selected.Tag).Id;
-                EnsureActiveItem();
-                return true;
-            }
-            finally { _rendering = false; }
+            if (!localDocument || !TryUpdateDocumentGroup(item)) Render();
+            NotifyLayoutChanged();
         }
 
         public void Show(DockItem item) { RequireItem(item); Show(item, item.LastDockState); }
@@ -178,18 +165,19 @@ namespace DockPanelSuite.Wpf
             CaptureGeometry();
             if (_autoHideItem == item) _autoHideItem = null;
             foreach (var pair in _selected.Where(pair => pair.Value == item.Id).ToArray()) _selected.Remove(pair.Key);
-            // 宿主通常在隐藏后才注销文档。事件重入时状态可能先于视图更新，需确认标签已脱离。
-            bool hiddenDocumentWithPeers = item.State == DockState.Hidden && item.LastDockState == DockState.Document &&
+            // Hide 已经移除了这一页。同组仍有文档时，注销只需解除内容和模型的关联。
+            bool alreadyDetached = item.State == DockState.Hidden && item.LastDockState == DockState.Document &&
                 FindGroup(item) is DockTabGroup group && _tabs.TryGetValue(group, out var tabs) &&
                 tabs.Items.Count > 0 && tabs.Items.Cast<TabItem>().All(tab => tab.Tag != item);
             RemoveFromGroups(item.Id);
+            _itemsById.Remove(item.Id);
             _items.Remove(item);
-            if (!hiddenDocumentWithPeers) Render();
+            if (!alreadyDetached) Render();
             _presenters[item].Content = null;
             _presenters.Remove(item);
             item.Owner = null;
             if (ActiveItem == item) SetActiveItem(null);
-            LayoutChanged?.Invoke(this, EventArgs.Empty);
+            NotifyLayoutChanged();
         }
 
         public void SaveLayout(Stream stream)
@@ -258,7 +246,7 @@ namespace DockPanelSuite.Wpf
             ValidateRegionOrder(layout);
             foreach (var entry in layout.Items)
             {
-                var item = _items.FirstOrDefault(candidate => candidate.Id == entry.Id);
+                _itemsById.TryGetValue(entry.Id, out var item);
                 if (item != null && (!AllowsPlacement(item, entry.State) || !AllowsPlacement(item, entry.LastDockState)))
                     throw new InvalidDataException("Layout violates the pane docking policy: " + entry.Id);
             }
@@ -270,12 +258,14 @@ namespace DockPanelSuite.Wpf
             _autoHideItem = null;
             _initialSizingApplied = true;
             ClearInitialRegionSizes();
+            _overlaySizes.Clear();
             _sizes = layout;
             _selected.Clear();
             // Unknown IDs are ignored; registered content omitted from a full snapshot is hidden.
+            var entries = layout.Items.ToDictionary(entry => entry.Id, StringComparer.Ordinal);
             foreach (var item in _items)
             {
-                var entry = layout.Items.FirstOrDefault(candidate => candidate.Id == item.Id);
+                entries.TryGetValue(item.Id, out var entry);
                 item.SetState(entry?.State ?? DockState.Hidden);
                 if (entry != null)
                 {
@@ -284,16 +274,17 @@ namespace DockPanelSuite.Wpf
                     item.FloatingBounds = new Rect(entry.X, entry.Y, entry.Width, entry.Height);
                 }
             }
-            var order = layout.Items.Select(entry => _items.FirstOrDefault(item => item.Id == entry.Id)).Where(item => item != null).ToList();
-            order.AddRange(_items.Where(item => !order.Contains(item)).ToArray());
+            var order = layout.Items.Where(entry => _itemsById.ContainsKey(entry.Id)).Select(entry => _itemsById[entry.Id]).ToList();
+            order.AddRange(_items.Where(item => !entries.ContainsKey(item.Id)));
             for (int index = 0; index < order.Count; index++) _items.Move(_items.IndexOf(order[index]), index);
             RestoreRegionOrder(layout);
             RestoreLayoutTrees(layout);
-            SetActiveItem(_items.FirstOrDefault(item => item.Id == layout.ActiveId && item.State != DockState.Hidden && item.State != DockState.AutoHide));
+            var active = ItemById(layout.ActiveId);
+            SetActiveItem(active != null && active.State != DockState.Hidden && active.State != DockState.AutoHide ? active : null);
             if (ActiveItem != null) SelectInGroup(ActiveItem);
             Render();
             if (ActiveItem != null) FocusContent(ActiveItem);
-            LayoutChanged?.Invoke(this, EventArgs.Empty);
+            NotifyLayoutChanged();
         }
 
         private void RequireItem(DockItem item)
@@ -314,8 +305,9 @@ namespace DockPanelSuite.Wpf
 
         private void CaptureGeometry()
         {
+            if (_updateDepth != 0 || _rendering) return;
             CaptureSplitRatios();
-            if (_grid != null && _grid.ActualWidth > 0)
+            if (_grid != null && _grid.IsMeasureValid && _grid.IsArrangeValid && _grid.ActualWidth > 0)
             {
                 if (_grid.ColumnDefinitions[0].ActualWidth >= 40) _sizes.LeftWidth = _grid.ColumnDefinitions[0].ActualWidth;
                 if (_grid.ColumnDefinitions[4].ActualWidth >= 40) _sizes.RightWidth = _grid.ColumnDefinitions[4].ActualWidth;
@@ -332,88 +324,41 @@ namespace DockPanelSuite.Wpf
             }
         }
 
-        private void Render()
+        private void InitializeSurface()
         {
-            if (_rendering) return;
-            _rendering = true;
-            try
+            _grid = new Grid { AllowDrop = true };
+            _grid.SetResourceReference(StyleProperty, "Dps.DockSurface");
+            for (int i = 0; i < 5; i++)
             {
-                EndFloatingDrag(null);
-                ApplyPendingRegionProportions();
-                DetachFlyout();
-                // Detach the reusable presenters before moving them between logical parents.
-                foreach (var tab in _tabs.Values)
-                {
-                    foreach (TabItem page in tab.Items) page.Content = null;
-                    tab.Items.Clear();
-                }
-                _tabs.Clear();
-                _splitViews.Clear();
-                ClearDropPreview();
-                foreach (var window in _floats.Values)
-                {
-                    if (window.Content is System.Windows.Controls.DockPanel frame) frame.Children.Clear();
-                    window.Content = null;
-                }
-                foreach (var pair in _floats.ToArray())
-                    if (!_items.Contains(pair.Key) || pair.Key.State != DockState.Float) CloseFloat(pair.Key, pair.Value);
-
-                _grid = new Grid { AllowDrop = true };
-                _grid.SetResourceReference(StyleProperty, "Dps.DockSurface");
-                foreach (var width in new[] { _sizes.LeftWidth, 0, -1, 0, _sizes.RightWidth })
-                    _grid.ColumnDefinitions.Add(new ColumnDefinition { Width = width < 0 ? new GridLength(1, GridUnitType.Star) : new GridLength(width) });
-                foreach (var height in new[] { _sizes.TopHeight, 0, -1, 0, _sizes.BottomHeight })
-                    _grid.RowDefinitions.Add(new RowDefinition { Height = height < 0 ? new GridLength(1, GridUnitType.Star) : new GridLength(height) });
-                _grid.ColumnDefinitions[2].SetResourceReference(ColumnDefinition.MinWidthProperty, "Dps.DocumentMinWidth");
-                _grid.RowDefinitions[2].SetResourceReference(RowDefinition.MinHeightProperty, "Dps.DocumentMinHeight");
-                var areas = RegionAreas();
-                foreach (var region in areas) AddZone(region.Key, region.Value);
-                foreach (var state in LegacyRegionOrder) AddSplitter(state, areas[state]);
-                _grid.PreviewDrop += OnDrop;
-                _grid.PreviewDragEnter += OnDragOver;
-                _grid.PreviewDragOver += OnDragOver;
-                _grid.PreviewDragLeave += OnDragLeave;
-                BuildSurface();
-                EnsureActiveItem();
-                if (IsLoaded)
-                    foreach (var item in _items.Where(candidate => candidate.State == DockState.Float)) RenderFloat(item);
+                var size = i == 2 ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
+                _grid.ColumnDefinitions.Add(new ColumnDefinition { Width = size });
+                _grid.RowDefinitions.Add(new RowDefinition { Height = size });
             }
-            finally { _rendering = false; }
+            _grid.ColumnDefinitions[2].SetResourceReference(ColumnDefinition.MinWidthProperty, "Dps.DocumentMinWidth");
+            _grid.RowDefinitions[2].SetResourceReference(RowDefinition.MinHeightProperty, "Dps.DocumentMinHeight");
+            _grid.PreviewDrop += OnDrop;
+            _grid.SizeChanged += (sender, args) => UpdateFlyoutBounds();
+            _grid.PreviewDragEnter += OnDragOver;
+            _grid.PreviewDragOver += OnDragOver;
+            _grid.PreviewDragLeave += OnDragLeave;
+            BuildSurface();
         }
 
-        private void AddSplitter(DockState state, RegionArea area)
+        private static void Place(Grid parent, FrameworkElement element, RegionArea area)
         {
-            bool horizontal = state == DockState.Top || state == DockState.Bottom;
-            int row = horizontal ? (state == DockState.Top ? 1 : 3) : area.Row;
-            int column = horizontal ? area.Column : (state == DockState.Left ? 1 : 3);
-            bool visible = _items.Any(item => item.State == state);
-            if (horizontal)
-            {
-                if (visible) _grid.RowDefinitions[row].SetResourceReference(RowDefinition.HeightProperty, "Dps.SplitterLength");
-                else _grid.RowDefinitions[row].Height = new GridLength(0);
-            }
-            else
-            {
-                if (visible) _grid.ColumnDefinitions[column].SetResourceReference(ColumnDefinition.WidthProperty, "Dps.SplitterLength");
-                else _grid.ColumnDefinitions[column].Width = new GridLength(0);
-            }
-            if (!visible) return;
-            var splitter = new GridSplitter
-            {
-                IsEnabled = !IsSplitterLocked,
-                ResizeDirection = horizontal ? GridResizeDirection.Rows : GridResizeDirection.Columns
-            };
-            splitter.SetResourceReference(StyleProperty, "Dps.Splitter");
-            System.Windows.Automation.AutomationProperties.SetName(splitter, RegionName(state));
-            splitter.DragCompleted += (sender, args) => { CaptureGeometry(); LayoutChanged?.Invoke(this, EventArgs.Empty); };
-            Place(splitter, new RegionArea { Row = row, Column = column, RowSpan = area.RowSpan, ColumnSpan = area.ColumnSpan });
+            // 同一分支只更新位置。不要先从父容器移除，否则 WPF 会卸载内部图像控件。
+            if (Grid.GetRow(element) != area.Row) Grid.SetRow(element, area.Row);
+            if (Grid.GetColumn(element) != area.Column) Grid.SetColumn(element, area.Column);
+            if (Grid.GetRowSpan(element) != area.RowSpan) Grid.SetRowSpan(element, area.RowSpan);
+            if (Grid.GetColumnSpan(element) != area.ColumnSpan) Grid.SetColumnSpan(element, area.ColumnSpan);
+            if (element.Parent == parent) return;
+            DetachView(element);
+            parent.Children.Add(element);
         }
 
-        private void Place(UIElement element, RegionArea area)
+        private static void DetachView(FrameworkElement element)
         {
-            Grid.SetRow(element, area.Row); Grid.SetColumn(element, area.Column);
-            Grid.SetRowSpan(element, area.RowSpan); Grid.SetColumnSpan(element, area.ColumnSpan);
-            _grid.Children.Add(element);
+            if (element.Parent is Grid parent) parent.Children.Remove(element);
         }
 
         private DockItem GetDraggedItem(DragEventArgs args)
@@ -475,6 +420,7 @@ namespace DockPanelSuite.Wpf
                 };
                 _floats.Add(item, window);
             }
+            if (window.Content != null) return;
             var frame = new System.Windows.Controls.DockPanel();
             frame.SetResourceReference(StyleProperty, "Dps.FloatingContent");
             var header = Header(item);

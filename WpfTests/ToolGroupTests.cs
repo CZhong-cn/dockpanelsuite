@@ -66,11 +66,17 @@ namespace DockPanelSuite.Wpf.Tests
             _workspace.OpenAutoHide(_solution); Pump();
             var flyout = ToolTabs(DockState.AutoHide);
             Assert.AreEqual(2, flyout.Items.Count);
+            Assert.AreEqual(Visibility.Collapsed, ((FrameworkElement)flyout.Template.FindName("BottomTabs", flyout)).Visibility,
+                "自动隐藏展开时只保留边栏标签。");
+            CollectionAssert.AreEqual(new[] { _output, _solution }, Descendants<Button>(_workspace)
+                .Where(button => button.IsVisible && button.Tag is DockItem).Select(button => button.Tag));
             ClickPin(flyout); Pump();
             Assert.AreEqual(edge, _output.State); Assert.AreEqual(edge, _solution.State);
             Assert.IsNull(_workspace.OpenAutoHideItem);
             Assert.AreEqual(group, Group(Snapshot(), _output).Id);
-            Assert.AreSame(_solution, ((TabItem)ToolTabs(edge).SelectedItem).Tag);
+            var pinned = ToolTabs(edge);
+            Assert.AreSame(_solution, ((TabItem)pinned.SelectedItem).Tag);
+            Assert.AreEqual(Visibility.Visible, ((FrameworkElement)pinned.Template.FindName("BottomTabs", pinned)).Visibility);
             Assert.AreEqual("Output text", ((TextBox)_output.Content).Text);
         }
 
@@ -78,8 +84,8 @@ namespace DockPanelSuite.Wpf.Tests
         public void ClickingASideTabOpensItsWholeGroupAndSwitchesTheSharedCaption()
         {
             _workspace.AutoHideGroup(_solution); Pump();
-            var rail = Descendants<Button>(_workspace).Single(button => button.Tag == _output);
-            rail.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
+            Button OutputRail() => Descendants<Button>(_workspace).Single(button => button.Tag == _output);
+            Invoke(OutputRail()); Pump();
             var tools = ToolTabs(DockState.AutoHide);
             Assert.AreSame(_output, _workspace.OpenAutoHideItem);
             Assert.AreSame(_output, ((TabItem)tools.SelectedItem).Tag);
@@ -90,6 +96,11 @@ namespace DockPanelSuite.Wpf.Tests
             Assert.AreEqual("Solution Explorer", Descendants<TextBlock>(Caption(tools)).Single(text => text.Name == "Title").Text);
             Assert.IsTrue(((TextBox)_solution.Content).IsKeyboardFocusWithin);
             Assert.AreEqual(DockState.AutoHide, _output.State); Assert.AreEqual(DockState.AutoHide, _solution.State);
+            Invoke(OutputRail()); Pump();
+            Assert.AreSame(_output, _workspace.OpenAutoHideItem);
+            Assert.IsTrue(((TextBox)_output.Content).IsKeyboardFocusWithin);
+            Invoke(OutputRail()); Pump();
+            Assert.IsNull(_workspace.OpenAutoHideItem);
         }
 
         [Test]

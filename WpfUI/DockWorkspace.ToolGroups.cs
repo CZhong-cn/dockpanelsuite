@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.Linq;
 using System.Windows;
 using System.Windows.Automation;
@@ -31,7 +32,7 @@ namespace DockPanelSuite.Wpf
             if (members.Contains(ActiveItem)) SetActiveItem(null);
             if (FindGroup(_autoHideItem ?? item) == group) _autoHideItem = null;
             Render();
-            LayoutChanged?.Invoke(this, EventArgs.Empty);
+            NotifyLayoutChanged();
         }
 
         /// <summary>Pin the auto-hidden tabs in this group back to their saved tree position.</summary>
@@ -49,10 +50,10 @@ namespace DockPanelSuite.Wpf
             if (FindGroup(_autoHideItem ?? item) == group) _autoHideItem = null;
             SetActiveItem(item);
             Render(); FocusContent(item);
-            LayoutChanged?.Invoke(this, EventArgs.Empty);
+            NotifyLayoutChanged();
         }
 
-        private IEnumerable<DockItem> GroupItems(DockTabGroup group) => group.ItemIds.Select(id => _items.FirstOrDefault(candidate => candidate.Id == id)).Where(item => item != null);
+        private IEnumerable<DockItem> GroupItems(DockTabGroup group) => group.ItemIds.Select(ItemById).Where(item => item != null);
 
         private void ToggleGroupPin(DockItem item)
         {
@@ -61,34 +62,107 @@ namespace DockPanelSuite.Wpf
             else AutoHide(item);
         }
 
-        private void RefreshToolCaption(TabControl tabs, DockItem item)
+        private sealed class DockPage : TabItem
         {
-            tabs.Resources["Dps.ToolPaneHeader"] = Header(item, toolPaneHeader: true);
+            internal FrameworkElement Caption;
         }
 
-        private TabControl CreateTabs(DockTabGroup group, DockState state, List<DockItem> items, bool flyout = false)
+        private static ObservableCollection<TabItem> Pages(TabControl tabs) =>
+            (ObservableCollection<TabItem>)tabs.ItemsSource;
+
+        // 只改变已挂载的文档组。末页、跨组移动、批处理和拖放仍须检查分屏结构。
+        private bool TryUpdateDocumentGroup(DockItem item)
+        {
+            if (_rendering || _updateDepth != 0 || _flyout != null || _floatingDrag != null || _dragGroup != null)
+                return false;
+            var group = FindGroup(item);
+            if (group == null || !_tabs.TryGetValue(group, out var tabs)) return false;
+            var pages = Pages(tabs);
+            var items = GroupItems(group).Where(candidate => candidate.State == DockState.Document).ToList();
+            if (items.Count == 0 || pages.Count == 0) return false;
+            _rendering = true;
+            try
+            {
+                var page = pages.FirstOrDefault(candidate => candidate.Tag == item);
+                if (page != null && item.State == DockState.Hidden)
+                {
+                    if (tabs.SelectedItem == page) tabs.SelectedItem = pages.First(candidate => candidate != page);
+                    page.Content = null;
+                    pages.Remove(page);
+                }
+                else if (page != null)
+                {
+                    int from = pages.IndexOf(page), to = items.IndexOf(item);
+                    if (from != to) pages.Move(from, to);
+                }
+                SyncTabs(group, DockState.Document, items);
+                EnsureActiveItem();
+            }
+            finally { _rendering = false; }
+            if (_renderPending) Render();
+            return true;
+        }
+
+        private void RefreshToolCaption(TabControl tabs, DockItem item)
+        {
+            var page = (DockPage)tabs.SelectedItem;
+            if (page.Caption == null) page.Caption = Header(item, toolPaneHeader: true);
+            if (tabs.Resources["Dps.ToolPaneHeader"] != page.Caption)
+                tabs.Resources["Dps.ToolPaneHeader"] = page.Caption;
+        }
+
+        private TabControl SyncTabs(DockTabGroup group, DockState state, List<DockItem> items)
+        {
+            bool flyout = state == DockState.AutoHide;
+            if (flyout || !_tabs.TryGetValue(group, out var tabs))
+            {
+                tabs = CreateTabs(group, state, flyout);
+                if (!flyout) _tabs.Add(group, tabs);
+            }
+            var pages = Pages(tabs);
+            string selectedId = flyout ? _autoHideItem?.Id : group.SelectedId;
+            TabItem current = null;
+            for (int i = 0; i < items.Count; i++)
+            {
+                var item = items[i];
+                if (i >= pages.Count || pages[i].Tag != item)
+                {
+                    int index = i + 1;
+                    while (index < pages.Count && pages[index].Tag != item) ++index;
+                    if (index < pages.Count) pages.Move(index, i);
+                    else pages.Insert(i, CreatePage(item, state));
+                }
+                if (item.Id == selectedId) current = pages[i];
+            }
+            if (current == null && pages.Count > 0) current = pages[0];
+            if (tabs.SelectedItem != current) tabs.SelectedItem = current;
+            if (current != null)
+            {
+                var selected = (DockItem)current.Tag;
+                group.SelectedId = selected.Id;
+                if (state != DockState.Document) RefreshToolCaption(tabs, selected);
+            }
+            return tabs;
+        }
+
+        private TabItem CreatePage(DockItem item, DockState state)
         {
             bool tool = state != DockState.Document;
-            var tabs = new TabControl { Tag = state };
+            var page = new DockPage { Content = _presenters[item], Tag = item };
+            // 自动隐藏只显示边栏标签和公共标题，不创建不可见的第二套标签头。
+            if (state != DockState.AutoHide) page.Header = Header(item, toolTab: tool);
+            page.SetResourceReference(StyleProperty, tool ? "Dps.ToolTabItem" : "Dps.TabItem");
+            AutomationProperties.SetAutomationId(page, "DockTab:" + item.Id);
+            page.SetBinding(AutomationProperties.NameProperty, new Binding(nameof(DockItem.Title)) { Source = item });
+            page.GotKeyboardFocus += (sender, args) => ActivateFromContent(item, true);
+            return page;
+        }
+
+        private TabControl CreateTabs(DockTabGroup group, DockState state, bool flyout)
+        {
+            bool tool = state != DockState.Document;
+            var tabs = new TabControl { Tag = state, ItemsSource = new ObservableCollection<TabItem>() };
             tabs.SetResourceReference(StyleProperty, tool ? "Dps.ToolTabControl" : "Dps.TabControl");
-            foreach (var item in items)
-            {
-                var page = new TabItem { Header = Header(item, toolTab: tool), Content = _presenters[item], Tag = item };
-                page.SetResourceReference(StyleProperty, tool ? "Dps.ToolTabItem" : "Dps.TabItem");
-                AutomationProperties.SetAutomationId(page, "DockTab:" + item.Id);
-                page.SetBinding(AutomationProperties.NameProperty, new Binding(nameof(DockItem.Title)) { Source = item });
-                page.GotKeyboardFocus += (sender, args) => ActivateFromContent(item, true);
-                tabs.Items.Add(page);
-            }
-            string selectedId = flyout ? _autoHideItem?.Id : group.SelectedId;
-            tabs.SelectedItem = tabs.Items.Cast<TabItem>().FirstOrDefault(tab => ((DockItem)tab.Tag).Id == selectedId);
-            if (tabs.SelectedItem == null && tabs.Items.Count > 0) tabs.SelectedIndex = 0;
-            if (tabs.SelectedItem is TabItem current)
-            {
-                var item = (DockItem)current.Tag;
-                group.SelectedId = item.Id;
-                if (tool) RefreshToolCaption(tabs, item);
-            }
             tabs.SelectionChanged += (sender, args) =>
             {
                 if (args.Source != tabs || _rendering || !(tabs.SelectedItem is TabItem selected)) return;
@@ -99,18 +173,30 @@ namespace DockPanelSuite.Wpf
                 if (tool) RefreshToolCaption(tabs, item);
                 SetActiveItem(item);
                 if (flyout) FocusContent(item);
-                LayoutChanged?.Invoke(this, EventArgs.Empty);
+                NotifyLayoutChanged();
             };
-            if (!flyout) _tabs.Add(group, tabs);
             return tabs;
         }
 
-        private void AddRail(DockState edge, int row, int column)
+        private void SyncRail(DockState edge, int row, int column)
         {
             var groups = _roots.Values.SelectMany(Groups).Select(group => GroupItems(group)
                 .Where(item => item.State == DockState.AutoHide && item.AutoHideEdge == edge).ToArray())
                 .Where(items => items.Length > 0).ToArray();
-            if (groups.Length == 0) return;
+            var previous = _rails.FirstOrDefault(panel => DockChrome.GetEdge(panel) == edge);
+            if (previous != null)
+            {
+                if (previous.Children.Count == groups.Length && previous.Children.Cast<Border>()
+                    .Select((frame, i) => ((StackPanel)frame.Child).Children.Cast<Button>()
+                        .Select(button => button.Tag).SequenceEqual(groups[i])).All(same => same)) return;
+                _rails.Remove(previous);
+                _surface.Children.Remove(previous);
+            }
+            if (groups.Length == 0)
+            {
+                _overlaySizes.Remove(edge);
+                return;
+            }
             var rail = new StackPanel();
             DockChrome.SetEdge(rail, edge);
             rail.SetResourceReference(StyleProperty, "Dps.RailPanel");
@@ -136,29 +222,50 @@ namespace DockPanelSuite.Wpf
             _surface.Children.Add(rail); _rails.Add(rail);
         }
 
-        private void BuildFlyout(DockItem item)
+        private DockTabGroup _flyoutGroup;
+
+        private List<DockItem> FlyoutMembers(DockTabGroup group, DockItem item) => GroupItems(group)
+            .Where(candidate => candidate.State == DockState.AutoHide && candidate.LastDockState == item.LastDockState &&
+                candidate.AutoHideEdge == item.AutoHideEdge).ToList();
+
+        private bool MatchesFlyout(DockItem item) =>
+            item != null && _flyout != null && item.State == DockState.AutoHide &&
+            DockChrome.GetEdge(_flyout) == item.AutoHideEdge && FindGroup(item) == _flyoutGroup &&
+            _flyoutTabs.Items.Cast<TabItem>().Select(page => page.Tag).SequenceEqual(FlyoutMembers(_flyoutGroup, item));
+
+        private void SyncFlyout(DockItem item)
         {
-            var group = FindGroup(item);
-            var items = GroupItems(group).Where(candidate => candidate.State == DockState.AutoHide && candidate.LastDockState == item.LastDockState && candidate.AutoHideEdge == item.AutoHideEdge).ToList();
-            _flyoutTabs = CreateTabs(group, DockState.AutoHide, items, true);
-            _flyout = new Border { Child = _flyoutTabs };
+            if (MatchesFlyout(item))
+            {
+                var page = _flyoutTabs.Items.Cast<TabItem>().First(tab => tab.Tag == item);
+                if (_flyoutTabs.SelectedItem != page) _flyoutTabs.SelectedItem = page;
+                _flyoutGroup.SelectedId = item.Id;
+                RefreshToolCaption(_flyoutTabs, item);
+                return;
+            }
+            DetachFlyout();
+            _flyoutGroup = FindGroup(item);
+            _flyoutTabs = SyncTabs(_flyoutGroup, DockState.AutoHide, FlyoutMembers(_flyoutGroup, item));
             var edge = item.AutoHideEdge;
+            _flyout = new Border();
             DockChrome.SetEdge(_flyout, edge);
             _flyout.SetResourceReference(StyleProperty, "Dps.AutoHideFlyout");
-            if (edge == DockState.Left || edge == DockState.Right) _flyout.Width = Math.Max(Metric("Dps.FlyoutMinWidth"), edge == DockState.Left ? _sizes.LeftWidth : _sizes.RightWidth);
-            else _flyout.Height = Math.Max(Metric("Dps.FlyoutMinHeight"), edge == DockState.Top ? _sizes.TopHeight : _sizes.BottomHeight);
-            _flyout.SetBinding(MaxWidthProperty, new Binding(nameof(ActualWidth)) { Source = _grid });
-            _flyout.SetBinding(MaxHeightProperty, new Binding(nameof(ActualHeight)) { Source = _grid });
+            ConfigureFlyoutSize(item);
             Grid.SetRow(_flyout, 1); Grid.SetColumn(_flyout, 1); Panel.SetZIndex(_flyout, 10);
             _surface.Children.Add(_flyout);
+            UpdateFlyoutBounds();
         }
 
         private void DetachFlyout()
         {
+            _flyoutGrip?.CancelDrag();
+            _flyoutGrip = null;
             if (_flyoutTabs != null)
             {
                 foreach (TabItem page in _flyoutTabs.Items) page.Content = null;
-                _flyoutTabs.Items.Clear(); _flyoutTabs = null;
+                _flyoutTabs.ItemsSource = null;
+                _flyoutTabs = null;
+                _flyoutGroup = null;
             }
             if (_flyout != null) { _flyout.Child = null; _surface?.Children.Remove(_flyout); }
             _flyout = null;

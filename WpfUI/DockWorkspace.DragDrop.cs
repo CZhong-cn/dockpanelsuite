@@ -121,7 +121,7 @@ namespace DockPanelSuite.Wpf
 
         private Rect SplitPreviewBounds(Rect bounds, DockState direction, DockItem dragged)
         {
-            if (!_dragGroup.ItemIds.Any(id => id != dragged.Id && _items.Any(item => item.Id == id && Docked(item.State)))) return bounds;
+            if (!GroupItems(_dragGroup).Any(item => item != dragged && Docked(item.State))) return bounds;
             double width = Math.Max(0, (bounds.Width - SplitterSize) / 2), height = Math.Max(0, (bounds.Height - SplitterSize) / 2);
             switch (direction)
             {
@@ -167,7 +167,7 @@ namespace DockPanelSuite.Wpf
             else if (outer) { Show(item, direction.Value); FocusContent(item); }
             else
             {
-                var target = group.ItemIds.Select(id => _items.FirstOrDefault(candidate => candidate.Id == id && candidate != item && Docked(candidate.State))).FirstOrDefault(candidate => candidate != null);
+                var target = GroupItems(group).FirstOrDefault(candidate => candidate != item && Docked(candidate.State));
                 if (target != null) Dock(item, target, ToPosition(direction.Value));
                 else { Show(item, destination); FocusContent(item); }
             }

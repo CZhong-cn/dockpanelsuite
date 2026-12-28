@@ -78,7 +78,7 @@ namespace DockPanelSuite.Wpf
             if (_items.Any(item => item.State == DockState.Right)) _grid.ColumnDefinitions[4].Width = new GridLength(_sizes.RightWidth);
             if (_items.Any(item => item.State == DockState.Top)) _grid.RowDefinitions[0].Height = new GridLength(_sizes.TopHeight);
             if (_items.Any(item => item.State == DockState.Bottom)) _grid.RowDefinitions[4].Height = new GridLength(_sizes.BottomHeight);
-            LayoutChanged?.Invoke(this, EventArgs.Empty);
+            NotifyLayoutChanged();
         }
 
         private void ClearInitialRegionSizes()

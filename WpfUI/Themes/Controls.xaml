@@ -157,6 +157,8 @@
           </Grid>
           </local:DockPaneBorder>
           <ControlTemplate.Triggers>
+            <!-- 自动隐藏组通过边栏切换，展开面板内不再重复显示标签。 -->
+            <Trigger Property="Tag" Value="{x:Static local:DockState.AutoHide}"><Setter TargetName="BottomTabs" Property="Visibility" Value="Collapsed" /></Trigger>
             <DataTrigger Binding="{Binding Items.Count, RelativeSource={RelativeSource Self}}" Value="1"><Setter TargetName="BottomTabs" Property="Visibility" Value="Collapsed" /></DataTrigger>
             <Trigger Property="HasItems" Value="False"><Setter TargetName="BottomTabs" Property="Visibility" Value="Collapsed" /></Trigger>
             <MultiDataTrigger>
@@ -229,23 +231,21 @@
       </Setter.Value>
     </Setter>
   </Style>
-  <Style x:Key="Dps.Splitter" TargetType="GridSplitter">
+  <Style x:Key="Dps.SplitterBase" TargetType="Thumb">
     <!-- 外扩的命中区和 Grip 内缩量须精确抵消，避免 125% 缩放下分别取整盖住相邻边框。 -->
     <Setter Property="UseLayoutRounding" Value="False" />
     <Setter Property="HorizontalAlignment" Value="Stretch" /><Setter Property="VerticalAlignment" Value="Stretch" />
-    <Setter Property="ResizeBehavior" Value="PreviousAndNext" /><Setter Property="ShowsPreview" Value="True" />
-    <Setter Property="PreviewStyle" Value="{DynamicResource Dps.SplitterPreview}" />
     <Setter Property="Background" Value="{DynamicResource Dps.SplitterBackground}" />
     <Setter Property="Margin" Value="{DynamicResource Dps.SplitterVerticalMargin}" />
     <Setter Property="Padding" Value="{DynamicResource Dps.SplitterVerticalInset}" />
     <Setter Property="Panel.ZIndex" Value="5" />
-    <Setter Property="Focusable" Value="True" />
+    <Setter Property="Focusable" Value="False" />
     <!-- 仅键盘导航显示焦点框，鼠标拖动留下的焦点不再维持分隔条高亮。 -->
     <Setter Property="FocusVisualStyle" Value="{DynamicResource {x:Static SystemParameters.FocusVisualStyleKey}}" />
     <Setter Property="KeyboardNavigation.TabNavigation" Value="None" />
     <Setter Property="Template">
       <Setter.Value>
-        <ControlTemplate TargetType="GridSplitter">
+        <ControlTemplate TargetType="Thumb">
           <Grid Background="Transparent">
             <Border x:Name="Grip" Background="{TemplateBinding Background}" Margin="{TemplateBinding Padding}" />
           </Grid>
@@ -253,12 +253,32 @@
       </Setter.Value>
     </Setter>
     <Style.Triggers>
+      <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource Dps.Accent}" /></Trigger>
+      <Trigger Property="IsDragging" Value="True"><Setter Property="Background" Value="{DynamicResource Dps.Accent}" /></Trigger>
+    </Style.Triggers>
+  </Style>
+  <Style x:Key="Dps.FlyoutSplitter" TargetType="Thumb" BasedOn="{StaticResource Dps.SplitterBase}">
+    <Style.Triggers>
+      <Trigger Property="local:DockChrome.Edge" Value="Top">
+        <Setter Property="Margin" Value="{DynamicResource Dps.SplitterHorizontalMargin}" />
+        <Setter Property="Padding" Value="{DynamicResource Dps.SplitterHorizontalInset}" />
+      </Trigger>
+      <Trigger Property="local:DockChrome.Edge" Value="Bottom">
+        <Setter Property="Margin" Value="{DynamicResource Dps.SplitterHorizontalMargin}" />
+        <Setter Property="Padding" Value="{DynamicResource Dps.SplitterHorizontalInset}" />
+      </Trigger>
+      <Trigger Property="IsEnabled" Value="False"><Setter Property="Visibility" Value="Hidden" /></Trigger>
+    </Style.Triggers>
+  </Style>
+  <Style x:Key="Dps.Splitter" TargetType="GridSplitter" BasedOn="{StaticResource Dps.SplitterBase}">
+    <Setter Property="ResizeBehavior" Value="PreviousAndNext" /><Setter Property="ShowsPreview" Value="True" />
+    <Setter Property="PreviewStyle" Value="{DynamicResource Dps.SplitterPreview}" />
+    <Setter Property="Focusable" Value="True" />
+    <Style.Triggers>
       <Trigger Property="ResizeDirection" Value="Rows">
         <Setter Property="Margin" Value="{DynamicResource Dps.SplitterHorizontalMargin}" />
         <Setter Property="Padding" Value="{DynamicResource Dps.SplitterHorizontalInset}" />
       </Trigger>
-      <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource Dps.Accent}" /></Trigger>
-      <Trigger Property="IsDragging" Value="True"><Setter Property="Background" Value="{DynamicResource Dps.Accent}" /></Trigger>
     </Style.Triggers>
   </Style>
   <Style x:Key="Dps.TreeViewItem" TargetType="TreeViewItem">
