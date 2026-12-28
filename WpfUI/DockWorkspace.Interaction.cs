@@ -268,7 +268,11 @@ namespace DockPanelSuite.Wpf
                 (ActiveItem.State != DockState.AutoHide || _autoHideItem == ActiveItem)) return;
             _selected.TryGetValue(DockState.Document, out var id);
             var selected = _tabs.Values.Select(tab => (tab.SelectedItem as TabItem)?.Tag as DockItem).Where(item => item != null).ToList();
-            SetActiveItem(selected.FirstOrDefault(item => item.State == DockState.Document && item.Id == id) ??
+            // 关闭浮窗时，WPF 可能在重排期间已把焦点还给另一分屏，期间的焦点事件会被忽略。
+            // 原活动项失效后优先接续实际持有焦点的文档，避免下一次弹窗返回时才切换编辑目标。
+            var focused = selected.FirstOrDefault(item => item.State == DockState.Document &&
+                _presenters.TryGetValue(item, out var presenter) && presenter.IsKeyboardFocusWithin);
+            SetActiveItem(focused ?? selected.FirstOrDefault(item => item.State == DockState.Document && item.Id == id) ??
                 selected.FirstOrDefault(item => item.State == DockState.Document) ?? selected.FirstOrDefault() ??
                 _items.FirstOrDefault(item => item.State == DockState.Float));
         }
