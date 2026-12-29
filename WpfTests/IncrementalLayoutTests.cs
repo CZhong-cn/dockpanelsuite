@@ -55,6 +55,36 @@ namespace DockPanelSuite.Wpf.Tests
             return item;
         }
 
+        [Test]
+        public void SingleToolPageTracksWorkspaceBrushesWhenDockedAndAutoHidden()
+        {
+            // 单窗格不显示页签头，内容仍须能解析工作区的动态资源。
+            var label = new TextBlock { Text = "Image" };
+            label.SetResourceReference(TextBlock.ForegroundProperty, "Dps.Muted");
+            label.SetResourceReference(TextBlock.BackgroundProperty, "Dps.Selected");
+            var item = new DockItem("image", "Image", label);
+            _dock.Add(item, DockState.Right);
+
+            void CheckBrushes()
+            {
+                Pump();
+                Assert.IsTrue(label.IsVisible);
+                Assert.AreSame(_dock.FindResource("Dps.Muted"), label.Foreground);
+                Assert.AreSame(_dock.FindResource("Dps.Selected"), label.Background);
+            }
+
+            CheckBrushes();
+            _dock.Theme = DockTheme.GreenLight;
+            CheckBrushes();
+            _dock.AutoHideGroup(item);
+            _dock.OpenAutoHide(item);
+            CheckBrushes();
+            _dock.Theme = DockTheme.GreenDark;
+            CheckBrushes();
+            _dock.PinGroup(item);
+            CheckBrushes();
+        }
+
         private void Drag(double x, double y, bool cancel = false)
         {
             var grip = Grip;

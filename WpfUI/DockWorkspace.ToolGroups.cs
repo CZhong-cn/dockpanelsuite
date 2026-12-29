@@ -149,8 +149,17 @@ namespace DockPanelSuite.Wpf
         {
             bool tool = state != DockState.Document;
             var page = new DockPage { Content = _presenters[item], Tag = item };
+            // ItemsSource 中的页签没有逻辑父级，隐藏标签头时也无法经视觉树查找资源。
+            // 共享工作区字典，让内容和浮窗一样跟随主题切换及局部覆盖。
+            page.Resources.MergedDictionaries.Add(Resources);
             // 自动隐藏只显示边栏标签和公共标题，不创建不可见的第二套标签头。
-            if (state != DockState.AutoHide) page.Header = Header(item, toolTab: tool);
+            if (state != DockState.AutoHide)
+            {
+                // 单页工具组隐藏标签栏后，页签无法继承网格的 AllowDrop。
+                // WPF 会先检查鼠标命中的内容元素，再向网格路由拖放事件。
+                page.AllowDrop = _grid.AllowDrop;
+                page.Header = Header(item, toolTab: tool);
+            }
             page.SetResourceReference(StyleProperty, tool ? "Dps.ToolTabItem" : "Dps.TabItem");
             AutomationProperties.SetAutomationId(page, "DockTab:" + item.Id);
             page.SetBinding(AutomationProperties.NameProperty, new Binding(nameof(DockItem.Title)) { Source = item });

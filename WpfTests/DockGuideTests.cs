@@ -146,6 +146,39 @@ namespace DockPanelSuite.Wpf.Tests
         }
 
         [Test]
+        public void PaletteCanDropOnSingleToolPaneContentWithHiddenTabStrip()
+        {
+            var overlay = new Border { Background = Brushes.Transparent };
+            var image = new DockItem("image", "Image", new Grid { Children = { overlay } });
+            _workspace.Add(image, DockState.Right);
+            Pump();
+            var pane = _workspace.GroupBounds(image);
+            var center = new Point(pane.X + pane.Width / 2, pane.Y + pane.Height / 2);
+            var hit = Surface.InputHitTest(center) as UIElement;
+            Assert.AreSame(overlay, hit);
+            // OLE 先检查鼠标命中元素，直接向 Surface 发送事件会跳过这一步。
+            Assert.IsTrue(hit.AllowDrop, "The element under the cursor must accept the drag before WPF routes it.");
+            var added = _workspace.RunPaneDrag(() => new DockItem("image2", "Image 2", new Border()), false, data =>
+            {
+                var point = Surface.TranslatePoint(center, hit);
+                var enter = RaiseDrag(hit, point, DragDrop.PreviewDragEnterEvent, data);
+                Assert.AreEqual(DragDropEffects.Copy, enter.Effects);
+                var guide = Surface.Children.OfType<DockGuideOverlay>().Single().Targets
+                    .Single(target => !target.IsOuter && target.State == DockState.Bottom);
+                var split = new Point(guide.X + guide.Size / 2, guide.Y + guide.Size / 2);
+                var target = (UIElement)Surface.InputHitTest(split);
+                Assert.IsTrue(target.AllowDrop);
+                var local = Surface.TranslatePoint(split, target);
+                Assert.AreEqual(DragDropEffects.Copy, RaiseDrag(target, local, DragDrop.PreviewDragOverEvent, data).Effects);
+                Assert.AreEqual(DragDropEffects.Copy, RaiseDrag(target, local, DragDrop.PreviewDropEvent, data).Effects);
+            });
+            Pump();
+            Assert.AreEqual(DockState.Right, added.State);
+            Assert.Greater(_workspace.GroupBounds(added).Top, _workspace.GroupBounds(image).Bottom);
+            Assert.AreSame(added, _workspace.ActiveItem);
+        }
+
+        [Test]
         public void EditorDragHandlersCannotBlockTheGuideOrFinalDrop()
         {
             var editor = (TextBox)_item.Content;
